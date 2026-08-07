@@ -1,7 +1,6 @@
 import "server-only";
 
-import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { SignJWT, jwtVerify } from "jose";
@@ -9,11 +8,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { db } from "@/lib/db";
 import type { Role } from "@prisma/client";
 
-const scrypt = promisify(scryptCallback) as (
-  password: string,
-  salt: Buffer,
-  keylen: number,
-) => Promise<Buffer>;
+export { hashPassword, verifyPassword } from "@/lib/password";
 
 const SESSION_COOKIE = "halden_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
@@ -37,23 +32,6 @@ function secret() {
     );
   }
   return new TextEncoder().encode(value);
-}
-
-// ─── Password hashing (admins only) ──────────────────────────────────────────
-
-export async function hashPassword(password: string) {
-  const salt = randomBytes(16);
-  const derived = await scrypt(password, salt, 64);
-  return `scrypt$${salt.toString("hex")}$${derived.toString("hex")}`;
-}
-
-export async function verifyPassword(password: string, stored: string) {
-  const [scheme, saltHex, hashHex] = stored.split("$");
-  if (scheme !== "scrypt" || !saltHex || !hashHex) return false;
-  const derived = await scrypt(password, Buffer.from(saltHex, "hex"), 64);
-  const expected = Buffer.from(hashHex, "hex");
-  if (derived.length !== expected.length) return false;
-  return timingSafeEqual(derived, expected);
 }
 
 // ─── Sign-in codes (clients) ─────────────────────────────────────────────────

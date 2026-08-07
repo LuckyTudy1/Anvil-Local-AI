@@ -1,17 +1,18 @@
 import { randomBytes, randomInt } from "node:crypto";
 
+import { ORDER_NUMBER_PREFIX, REFERENCE_ALPHABET } from "@/lib/order-number";
+
 /**
- * Reference generation.
+ * Reference generation. Server-only — it draws from `crypto.randomBytes`.
  *
  * Order numbers are shown to clients, quoted over the phone, and used as a
- * secondary authentication factor when signing in — so they must be
- * unguessable, not merely unique. Every generator here draws from
- * `crypto.randomBytes`, never `Math.random`.
+ * secondary authentication factor when signing in, so they must be unguessable
+ * rather than merely unique. Nothing here uses `Math.random`.
  *
- * The alphabet excludes I, O, 0, 1, U and V: characters that are misread on a
- * phone call or mistyped from a printed invoice.
+ * The format itself — alphabet, prefix, validation — lives in `lib/order-number`
+ * so the browser can validate an order number without importing Node crypto.
  */
-const ALPHABET = "23456789ABCDEFGHJKLMNPQRSTWXYZ";
+const ALPHABET = REFERENCE_ALPHABET;
 
 function randomToken(length: number) {
   // Rejection sampling keeps the distribution uniform across the alphabet.
@@ -29,7 +30,7 @@ function randomToken(length: number) {
 
 /** Client order number — the primary public identifier. e.g. HLD-4F82A1 */
 export function generateOrderNumber() {
-  return `HLD-${randomToken(6)}`;
+  return `${ORDER_NUMBER_PREFIX}-${randomToken(6)}`;
 }
 
 /** Project reference, derived from the client's order number. HLD-4F82A1-P1 */
@@ -60,15 +61,7 @@ export function generateLoginCode() {
   return String(randomInt(0, 1_000_000)).padStart(6, "0");
 }
 
-const ORDER_NUMBER_PATTERN = new RegExp(`^HLD-[${ALPHABET}]{6}$`);
-
-export function isValidOrderNumber(value: string) {
-  return ORDER_NUMBER_PATTERN.test(value.trim().toUpperCase());
-}
-
-export function normaliseOrderNumber(value: string) {
-  return value.trim().toUpperCase().replace(/\s+/g, "");
-}
+export { isValidOrderNumber, normaliseOrderNumber } from "@/lib/order-number";
 
 /**
  * Generates a reference and retries on collision. Collisions are astronomically

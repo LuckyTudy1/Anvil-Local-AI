@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, useId, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -82,21 +82,21 @@ const controlState = (invalid: boolean) =>
     ? "border-critical focus:border-critical"
     : "border-line-strong hover:border-ink/50 focus:border-oxide";
 
-export function Input({
-  className,
-  ...props
-}: React.InputHTMLAttributes<HTMLInputElement>) {
-  const { id, describedBy, invalid } = useField();
-  return (
-    <input
-      id={id}
-      aria-describedby={describedBy}
-      aria-invalid={invalid || undefined}
-      className={cn(controlBase, controlState(invalid), className)}
-      {...props}
-    />
-  );
-}
+export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
+  function Input({ className, ...props }, ref) {
+    const { id, describedBy, invalid } = useField();
+    return (
+      <input
+        ref={ref}
+        id={id}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
+        className={cn(controlBase, controlState(invalid), className)}
+        {...props}
+      />
+    );
+  },
+);
 
 export function Textarea({
   className,

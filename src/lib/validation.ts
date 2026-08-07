@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { isSupportedTimezone } from "@/lib/availability";
-import { normaliseOrderNumber } from "@/lib/references";
+import { normaliseOrderNumber } from "@/lib/order-number";
 
 const trimmed = (max: number) => z.string().trim().max(max);
 
