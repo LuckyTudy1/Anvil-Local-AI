@@ -3,7 +3,7 @@ import { BarChart, LineChart, Ring, StackedBar } from "@/components/ui/charts";
 import { DataTable, Panel, Stat, Td, Th } from "@/components/ui/primitives";
 import { db } from "@/lib/db";
 import { HOSTING_PLAN_BY_KEY } from "@/lib/pricing";
-import { formatMoney, formatMoneyCompact, formatPercent, humanise } from "@/lib/utils";
+import { formatMoney, formatMoneyCompact, formatPercent, humanise, rateOf } from "@/lib/utils";
 import { getAdminOverview } from "@/server/admin-queries";
 
 /**
@@ -30,15 +30,17 @@ export default async function AdminAnalyticsPage() {
   const previewsReleased = projects.filter((p) => p.previewReleasedAt).length;
   const signed = projects.filter((p) => p.approvedAt).length;
 
+  // Rates are null until there is a denominator. An empty funnel reports
+  // "no data", never 0% or 100%.
   const funnel = [
-    { label: "Briefs received", value: briefs, rate: 100 },
-    { label: "Discovery held", value: discoveryHeld, rate: briefs ? (discoveryHeld / briefs) * 100 : 0 },
-    { label: "Preview released", value: previewsReleased, rate: briefs ? (previewsReleased / briefs) * 100 : 0 },
-    { label: "Signed", value: signed, rate: briefs ? (signed / briefs) * 100 : 0 },
+    { label: "Briefs received", value: briefs, rate: briefs > 0 ? 100 : null },
+    { label: "Discovery held", value: discoveryHeld, rate: rateOf(discoveryHeld, briefs) },
+    { label: "Preview released", value: previewsReleased, rate: rateOf(previewsReleased, briefs) },
+    { label: "Signed", value: signed, rate: rateOf(signed, briefs) },
   ];
 
   // Preview → signed is the number that proves the free-preview model works.
-  const previewConversion = previewsReleased ? (signed / previewsReleased) * 100 : 0;
+  const previewConversion = rateOf(signed, previewsReleased);
 
   const signedValues = projects.filter((p) => p.agreedPence).map((p) => p.agreedPence!);
   const averageProject = signedValues.length
@@ -47,12 +49,10 @@ export default async function AdminAnalyticsPage() {
 
   const activeHosting = hosting.filter((h) => h.status === "ACTIVE");
   const recurring = activeHosting.reduce((total, account) => total + account.annualPence, 0);
-  const churn = hosting.length ? (hosting.filter((h) => h.status === "CANCELLED").length / hosting.length) * 100 : 0;
+  const churn = rateOf(hosting.filter((h) => h.status === "CANCELLED").length, hosting.length);
 
   // Lifetime value: project revenue plus every renewal a retained client pays.
-  const lifetimeValue = clients.length
-    ? (data.revenue.thisYear + recurring) / Math.max(clients.length, 1)
-    : 0;
+  const lifetimeValue = clients.length ? (data.revenue.thisYear + recurring) / clients.length : null;
 
   const billableChanges = changeRequests.filter((c) => c.billable);
   const changeRevenue = billableChanges.reduce((total, c) => total + (c.quotedPence ?? 0), 0);
@@ -95,17 +95,21 @@ export default async function AdminAnalyticsPage() {
         <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
           <Stat
             label="Preview → signed"
-            value={formatPercent(previewConversion, 0)}
-            note={`${signed} of ${previewsReleased} previews`}
+            value={previewConversion === null ? "—" : formatPercent(previewConversion, 0)}
+            note={previewsReleased > 0 ? `${signed} of ${previewsReleased} previews` : "No previews released yet"}
             tone="oxide"
           />
-          <Stat label="Average project" value={formatMoneyCompact(averageProject)} note={`${signedValues.length} signed`} />
+          <Stat
+            label="Average project"
+            value={signedValues.length ? formatMoneyCompact(averageProject) : "—"}
+            note={signedValues.length ? `${signedValues.length} signed` : "Nothing signed yet"}
+          />
           <Stat label="Annual recurring" value={formatMoneyCompact(recurring)} note={`${activeHosting.length} hosting clients`} />
           <Stat
             label="Hosting churn"
-            value={formatPercent(churn, 1)}
-            note="All time"
-            tone={churn > 10 ? "critical" : "positive"}
+            value={churn === null ? "—" : formatPercent(churn, 1)}
+            note={hosting.length > 0 ? "All time" : "No hosting accounts yet"}
+            tone={churn === null ? "neutral" : churn > 10 ? "critical" : "positive"}
           />
         </section>
 
@@ -121,7 +125,7 @@ export default async function AdminAnalyticsPage() {
                     className={`flex h-full items-center justify-end px-2 ${
                       index === funnel.length - 1 ? "bg-oxide" : "bg-ink/25"
                     }`}
-                    style={{ width: `${Math.max(step.rate, 4)}%` }}
+                    style={{ width: `${Math.max(step.rate ?? 0, step.value > 0 ? 4 : 0)}%` }}
                   >
                     <span
                       className={`tnum text-[0.6875rem] ${
@@ -133,7 +137,7 @@ export default async function AdminAnalyticsPage() {
                   </span>
                 </span>
                 <span className="tnum w-14 shrink-0 text-right text-[0.8125rem] text-faint">
-                  {formatPercent(step.rate, 0)}
+                  {step.rate === null ? "—" : formatPercent(step.rate, 0)}
                 </span>
               </li>
             ))}
@@ -168,16 +172,16 @@ export default async function AdminAnalyticsPage() {
         {/* Value + retention */}
         <section className="grid gap-12 pt-14 lg:grid-cols-[1fr_1fr_1.2fr] lg:gap-10">
           <Ring value={previewConversion} label="Preview conversion" caption="Free work that became revenue" tone="oxide" />
-          <Ring value={100 - churn} label="Hosting retention" caption="Accounts still with us" tone="moss" />
+          <Ring value={churn === null ? null : 100 - churn} label="Hosting retention" caption="Accounts still with us" tone="moss" />
 
           <div>
             <h2 className="label pb-5">Value per client</h2>
             <dl className="divide-y divide-line border-t border-line">
               {[
-                ["Average project", formatMoney(averageProject)],
-                ["Annual hosting", formatMoney(activeHosting.length ? recurring / activeHosting.length : 0)],
-                ["Billable changes", formatMoney(billableChanges.length ? changeRevenue / billableChanges.length : 0)],
-                ["Estimated annual value", formatMoney(lifetimeValue)],
+                ["Average project", signedValues.length ? formatMoney(averageProject) : "—"],
+                ["Annual hosting", activeHosting.length ? formatMoney(recurring / activeHosting.length) : "—"],
+                ["Billable changes", billableChanges.length ? formatMoney(changeRevenue / billableChanges.length) : "—"],
+                ["Estimated annual value", lifetimeValue === null ? "—" : formatMoney(lifetimeValue)],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-baseline justify-between py-3">
                   <dt className="text-[0.8125rem] text-soft">{label}</dt>

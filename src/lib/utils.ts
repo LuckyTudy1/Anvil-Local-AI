@@ -23,6 +23,9 @@ export function formatMoney(
 /** Compact form for dashboard tiles: £12.4k, £1.2m. */
 export function formatMoneyCompact(pence: number | null | undefined, currency = "GBP") {
   if (pence === null || pence === undefined) return "—";
+  // Compact notation renders zero as "£0.0", which reads like a rounding
+  // artefact rather than a number. Zero is worth stating cleanly.
+  if (pence === 0) return formatMoney(0, { currency });
   return new Intl.NumberFormat("en-GB", {
     style: "currency",
     currency,
@@ -179,10 +182,24 @@ export function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
-/** Safe percentage change that doesn't blow up on a zero baseline. */
-export function percentChange(current: number, previous: number) {
-  if (previous === 0) return current === 0 ? 0 : 100;
+/**
+ * Percentage change, or null when the comparison is meaningless.
+ *
+ * Returns null when both periods are zero — "0% versus last year" implies we
+ * measured something and it held steady, when in fact there is nothing to
+ * compare. Callers hide the delta rather than print a number they can't defend.
+ */
+export function percentChange(current: number, previous: number): number | null {
+  if (previous === 0) return current === 0 ? null : 100;
   return ((current - previous) / previous) * 100;
+}
+
+/**
+ * A rate that is genuinely undefined when nothing has happened yet.
+ * 0 of 0 is not 0% and it is certainly not 100% — it is "no data".
+ */
+export function rateOf(part: number, whole: number): number | null {
+  return whole > 0 ? (part / whole) * 100 : null;
 }
 
 export function sum<T>(items: readonly T[], pick: (item: T) => number) {

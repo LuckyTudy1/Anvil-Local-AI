@@ -35,14 +35,20 @@ export default async function AdminOverview() {
       <div className="px-6 py-8 lg:px-8">
         {/* Headline figures */}
         <section className="grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+          {/* The delta only appears once there is a prior year to compare
+              against — "0% vs last year" from an empty table is a fiction. */}
           <Stat
             label={`Revenue ${new Date().getUTCFullYear()}`}
             value={formatMoneyCompact(data.revenue.thisYear)}
-            delta={{
-              value: formatPercent(Math.abs(data.revenue.change), 0),
-              direction: data.revenue.change >= 0 ? "up" : "down",
-            }}
-            note="vs same point last year"
+            delta={
+              data.revenue.change !== null
+                ? {
+                    value: formatPercent(Math.abs(data.revenue.change), 0),
+                    direction: data.revenue.change >= 0 ? "up" : "down",
+                  }
+                : undefined
+            }
+            note={data.revenue.change !== null ? "vs same point last year" : "No prior year to compare"}
           />
           <Stat
             label="Outstanding"
@@ -58,10 +64,14 @@ export default async function AdminOverview() {
           <Stat
             label="New enquiries"
             value={String(data.clients.newThisPeriod)}
-            delta={{
-              value: formatPercent(Math.abs(data.clients.changeVsLastPeriod), 0),
-              direction: data.clients.changeVsLastPeriod >= 0 ? "up" : "down",
-            }}
+            delta={
+              data.clients.changeVsLastPeriod !== null
+                ? {
+                    value: formatPercent(Math.abs(data.clients.changeVsLastPeriod), 0),
+                    direction: data.clients.changeVsLastPeriod >= 0 ? "up" : "down",
+                  }
+                : undefined
+            }
             note="last 30 days"
           />
         </section>
@@ -96,7 +106,7 @@ export default async function AdminOverview() {
               tone="oxide"
             />
             <Ring
-              value={100 - data.hosting.churnRate}
+              value={data.hosting.churnRate === null ? null : 100 - data.hosting.churnRate}
               label="Hosting retention"
               caption={`${data.hosting.active} active · ${data.hosting.cancelled} lapsed`}
               tone="moss"

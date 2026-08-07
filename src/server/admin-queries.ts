@@ -2,7 +2,7 @@ import "server-only";
 
 import { db } from "@/lib/db";
 import { BUDGET_BAND_MIDPOINT, suggestRenewalPence } from "@/lib/pricing";
-import { endOfYearUtc, percentChange, startOfYearUtc } from "@/lib/utils";
+import { endOfYearUtc, percentChange, rateOf, startOfYearUtc } from "@/lib/utils";
 import type { Prisma, ProjectStage } from "@prisma/client";
 
 /**
@@ -131,14 +131,13 @@ export async function getAdminOverview() {
   }));
 
   const deliveredEver = await db.project.count({ where: { approvedAt: { not: null } } });
-  const conversionRate = clientsTotal > 0 ? (deliveredEver / clientsTotal) * 100 : 0;
 
-  const churnRate =
-    hostingActive + hostingCancelled > 0
-      ? (hostingCancelled / (hostingActive + hostingCancelled)) * 100
-      : 0;
-
-  const revenuePerClient = clientsTotal > 0 ? (paidThisYear._sum.amountPence ?? 0) / clientsTotal : 0;
+  // These are null, not zero, until there is something to divide by. A brand
+  // new studio has no conversion rate and no churn rate — reporting 0% or
+  // 100% would be inventing a result out of an empty table.
+  const conversionRate = rateOf(deliveredEver, clientsTotal);
+  const churnRate = rateOf(hostingCancelled, hostingActive + hostingCancelled);
+  const revenuePerClient = clientsTotal > 0 ? (paidThisYear._sum.amountPence ?? 0) / clientsTotal : null;
 
   return {
     revenue: {

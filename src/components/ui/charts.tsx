@@ -203,13 +203,35 @@ export function Ring({
   size = 132,
   tone = "oxide",
 }: {
-  value: number;
+  /** Null means the rate is undefined — nothing has happened yet. */
+  value: number | null;
   max?: number;
   label: string;
   caption?: string;
   size?: number;
   tone?: "oxide" | "moss" | "positive" | "caution";
 }) {
+  // A rate with no denominator is not zero and it is certainly not 100%.
+  // Draw an empty track and say so, rather than inventing a figure.
+  if (value === null || Number.isNaN(value)) {
+    return (
+      <figure className="flex flex-col items-center gap-3">
+        <div className="relative" style={{ width: size, height: size }}>
+          <svg viewBox="0 0 128 128" className="h-full w-full" role="img" aria-label={`${label}: no data yet`}>
+            <circle cx="64" cy="64" r="54" fill="none" className="stroke-line" strokeWidth="6" strokeDasharray="3 6" />
+          </svg>
+          <div className="absolute inset-0 grid place-content-center text-center">
+            <span className="font-display text-[1.6rem] leading-none tracking-[-0.03em] text-faint">—</span>
+          </div>
+        </div>
+        <figcaption className="text-center">
+          <p className="label">{label}</p>
+          <p className="pt-1 text-[0.75rem] text-faint">No data yet</p>
+        </figcaption>
+      </figure>
+    );
+  }
+
   const percent = Math.max(0, Math.min(1, value / max));
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
