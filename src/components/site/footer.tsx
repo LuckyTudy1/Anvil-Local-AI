@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { HaldenMark } from "@/components/brand/logo";
 import { Arrow, ButtonLink } from "@/components/ui/button";
-import { BRAND } from "@/lib/brand";
+import { BRAND, displayLegalName } from "@/lib/brand";
 
 const COLUMNS = [
   {
@@ -78,8 +78,8 @@ export function Footer() {
           <div className="lg:col-span-4">
             <HaldenMark className="h-7 w-7" />
             <p className="max-w-[30ch] pt-6 text-[0.9375rem] leading-relaxed text-ink-inverse/60">
-              {BRAND.tagline} A {BRAND.location} studio building bespoke websites for businesses
-              that intend to last.
+              {BRAND.tagline} {BRAND.location ? `A ${BRAND.location} studio building` : "Building"}{" "}
+              bespoke websites for businesses that intend to last.
             </p>
             <p className="pt-6 font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-inverse/35">
               {BRAND.etymology}
@@ -112,24 +112,30 @@ export function Footer() {
                   {BRAND.email}
                 </a>
               </li>
-              <li>
-                <a href={`tel:${BRAND.phone.replace(/\s/g, "")}`} className="link-wipe hover:text-ink-inverse">
-                  {BRAND.phone}
-                </a>
-              </li>
-              <li className="pt-2 text-ink-inverse/40">
-                {BRAND.location}
-                <br />
-                United Kingdom
-              </li>
+              {BRAND.phone ? (
+                <li>
+                  <a href={`tel:${BRAND.phone.replace(/\s/g, "")}`} className="link-wipe hover:text-ink-inverse">
+                    {BRAND.phone}
+                  </a>
+                </li>
+              ) : null}
+              {BRAND.location ? (
+                <li className="pt-2 text-ink-inverse/40">
+                  {BRAND.location}
+                  <br />
+                  United Kingdom
+                </li>
+              ) : null}
             </ul>
           </div>
         </div>
 
         {/* Legal */}
         <div className="flex flex-col gap-4 border-t border-line-inverse py-8 sm:flex-row sm:items-center sm:justify-between">
+          {/* Company registration is only asserted once it genuinely exists. */}
           <p className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-ink-inverse/35">
-            © {year} {BRAND.legalName} · Registered in England
+            © {year} {displayLegalName()}
+            {BRAND.companyNumber ? ` · Registered in England no. ${BRAND.companyNumber}` : ""}
           </p>
           <div className="flex flex-wrap items-center gap-6">
             <Link href="/legal/privacy" className="text-[0.8125rem] text-ink-inverse/45 hover:text-ink-inverse">

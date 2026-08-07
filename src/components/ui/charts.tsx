@@ -160,7 +160,10 @@ export function BarChart({
 
   return (
     <figure className={cn("w-full", className)}>
-      <div className="flex items-end gap-[3px]" style={{ height }} role="img" aria-label="Bar chart">
+      {/* Columns must stretch to the full plot height for their percentage
+          heights to resolve against anything — `items-end` here would collapse
+          every bar to zero. The bar is pushed down by `justify-end` instead. */}
+      <div className="flex items-stretch gap-[3px]" style={{ height }} role="img" aria-label="Bar chart">
         {data.map((point, index) => {
           const isLast = index === data.length - 1;
           return (

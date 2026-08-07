@@ -4,12 +4,12 @@ import { FaqAccordion } from "@/components/marketing/faq-accordion";
 import { Masthead } from "@/components/marketing/masthead";
 import { Statement } from "@/components/marketing/statement";
 import { WorkIndex } from "@/components/marketing/work-index";
-import { CountUp, Reveal } from "@/components/motion/reveal";
+import { Reveal } from "@/components/motion/reveal";
 import { Arrow, ButtonLink } from "@/components/ui/button";
 import { SectionHead } from "@/components/ui/primitives";
 import { FAQS, PRINCIPLES, PROCESS, TESTIMONIALS } from "@/content/site";
-import { PRACTICE_FIGURES } from "@/content/work";
-import { ENGAGEMENT_TIERS } from "@/lib/pricing";
+import { CASE_STUDIES } from "@/content/work";
+import { ENGAGEMENT_TIERS, INCLUDED_MAINTENANCE } from "@/lib/pricing";
 import { formatMoney } from "@/lib/utils";
 import { nextAvailableSlotLabel } from "@/server/booking-queries";
 
@@ -22,17 +22,41 @@ export default async function HomePage() {
     <>
       <Masthead nextSlot={nextSlot} />
 
-      {/* ── Figures ─────────────────────────────────────────────────────── */}
+      {/* ── What you get, and what it costs you ─────────────────────────
+          Deliberately not a statistics band. A new studio has no track record
+          to quote, and inventing one would undo the whole trust argument this
+          site is built on. These are terms we set, not results we claim. */}
       <section className="border-b border-line">
-        <div className="frame grid grid-cols-2 gap-px lg:grid-cols-4">
-          {PRACTICE_FIGURES.map((figure, index) => (
-            <Reveal key={figure.label} delay={index * 80}>
+        <div className="frame grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            {
+              value: "£0",
+              label: "To see your finished website",
+              note: "The whole thing, working, on a private link",
+            },
+            {
+              value: "4",
+              label: "Projects at a time, maximum",
+              note: "The person you meet builds it",
+            },
+            {
+              value: "6pm",
+              label: "Weekday calls start",
+              note: "Weekends from 10am — you're busy in the day",
+            },
+            {
+              value: "Yours",
+              label: "Domain, code and content",
+              note: "Registered in your name, exportable, documented",
+            },
+          ].map((item, index) => (
+            <Reveal key={item.label} delay={index * 80}>
               <div className="border-line py-10 lg:border-r lg:pr-8 lg:last:border-r-0">
                 <p className="font-display text-[clamp(2rem,1.4rem+2vw,3.25rem)] leading-none tracking-[-0.04em]">
-                  {figure.value === "94" ? <CountUp to={94} /> : figure.value}
+                  {item.value}
                 </p>
-                <p className="pt-4 text-[0.9375rem] text-ink">{figure.label}</p>
-                <p className="pt-1 text-[0.8125rem] text-faint">{figure.note}</p>
+                <p className="pt-4 text-[0.9375rem] text-ink">{item.label}</p>
+                <p className="pt-1 text-[0.8125rem] text-faint">{item.note}</p>
               </div>
             </Reveal>
           ))}
@@ -41,35 +65,99 @@ export default async function HomePage() {
 
       <Statement />
 
-      {/* ── Work ────────────────────────────────────────────────────────── */}
+      {/* ── Work ──────────────────────────────────────────────────────────
+          While CASE_STUDIES is empty this says so plainly. A fabricated
+          portfolio is the fastest way to lose a prospect who checks, and it
+          would contradict everything the rest of this page argues. */}
       <section className="border-b border-line">
         <div className="frame band">
-          <Reveal>
-            <SectionHead
-              index="03"
-              eyebrow="Selected work"
-              title={
-                <>
-                  Four businesses, and
-                  <br />
-                  what changed for them.
-                </>
-              }
-              lede="Case studies with the numbers left in — including the ones that went down, because on a good project half the metrics should."
-              className="max-w-3xl pb-16"
-            />
-          </Reveal>
+          {CASE_STUDIES.length > 0 ? (
+            <>
+              <Reveal>
+                <SectionHead
+                  index="03"
+                  eyebrow="Selected work"
+                  title={
+                    <>
+                      The work, and what
+                      <br />
+                      changed for them.
+                    </>
+                  }
+                  lede="Case studies with the numbers left in — measured from the client's own analytics, published with their permission."
+                  className="max-w-3xl pb-16"
+                />
+              </Reveal>
 
-          <WorkIndex />
+              <WorkIndex />
 
-          <Reveal>
-            <div className="flex justify-start pt-14">
-              <ButtonLink href="/work" variant="secondary">
-                All case studies
-                <Arrow />
-              </ButtonLink>
+              <Reveal>
+                <div className="flex justify-start pt-14">
+                  <ButtonLink href="/work" variant="secondary">
+                    All case studies
+                    <Arrow />
+                  </ButtonLink>
+                </div>
+              </Reveal>
+            </>
+          ) : (
+            <div className="grid gap-14 lg:grid-cols-12 lg:gap-16">
+              <div className="lg:col-span-5">
+                <Reveal>
+                  <SectionHead
+                    index="03"
+                    eyebrow="The work"
+                    title={
+                      <>
+                        We're new.
+                        <br />
+                        So there's no
+                        <br />
+                        portfolio yet.
+                      </>
+                    }
+                    className="pb-8"
+                  />
+                </Reveal>
+              </div>
+
+              <div className="lg:col-span-6 lg:col-start-7">
+                <Reveal delay={120}>
+                  <div className="space-y-5 text-lede text-soft pretty">
+                    <p>
+                      Halden is a new studio. We could fill this page with stock mockups and
+                      invented statistics — plenty do — but you would find out eventually, and
+                      you would be right to hold it against us.
+                    </p>
+                    <p>
+                      So here is the honest version: when we finish a project, and the client is
+                      happy for us to publish it, this page will carry the real site, the real
+                      numbers from their own analytics, and their own words about the experience.
+                      Nothing before then.
+                    </p>
+                    <p className="text-ink">
+                      In the meantime, the way we work is designed so that our lack of a portfolio
+                      costs you nothing. You see your finished website before you decide anything.
+                      If it isn't good enough, you walk away and it has cost you a form and two
+                      conversations.
+                    </p>
+                  </div>
+                </Reveal>
+
+                <Reveal delay={200}>
+                  <div className="flex flex-wrap items-center gap-4 pt-10">
+                    <ButtonLink href="/book">
+                      Be the first
+                      <Arrow />
+                    </ButtonLink>
+                    <span className="text-[0.8125rem] text-faint">
+                      Free to see it finished · No card required
+                    </span>
+                  </div>
+                </Reveal>
+              </div>
             </div>
-          </Reveal>
+          )}
         </div>
       </section>
 
@@ -167,42 +255,96 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ── Testimonials ────────────────────────────────────────────────── */}
-      <section className="border-b border-line bg-sunken">
-        <div className="frame band">
-          <Reveal>
-            <p className="label pb-14">
-              <span className="text-oxide">06</span> — In their words
-            </p>
-          </Reveal>
+      {/* ── Testimonials ──────────────────────────────────────────────────
+          Renders only when real, approved client quotes exist. Never seeded. */}
+      {TESTIMONIALS.length > 0 ? (
+        <section className="border-b border-line bg-sunken">
+          <div className="frame band">
+            <Reveal>
+              <p className="label pb-14">
+                <span className="text-oxide">06</span> — In their words
+              </p>
+            </Reveal>
 
-          <div className="columns-1 gap-x-14 lg:columns-2 [&>*]:break-inside-avoid">
-            {TESTIMONIALS.map((testimonial, index) => (
-              <Reveal key={testimonial.name} delay={(index % 2) * 90}>
-                <figure className="mb-12 border-t border-line-strong pt-6">
-                  <blockquote className="font-display text-[clamp(1.125rem,1rem+0.6vw,1.5rem)] leading-[1.4] tracking-[-0.02em] pretty">
-                    “{testimonial.quote}”
-                  </blockquote>
-                  <figcaption className="flex flex-wrap items-baseline gap-x-3 pt-5">
-                    <span className="text-[0.875rem] text-ink">{testimonial.name}</span>
-                    <span className="label">
-                      {testimonial.role}, {testimonial.company}
-                    </span>
-                    {testimonial.slug ? (
-                      <Link
-                        href={`/work/${testimonial.slug}`}
-                        className="link-wipe text-[0.8125rem] text-oxide"
-                      >
-                        Read the study
-                      </Link>
-                    ) : null}
-                  </figcaption>
-                </figure>
-              </Reveal>
-            ))}
+            <div className="columns-1 gap-x-14 lg:columns-2 [&>*]:break-inside-avoid">
+              {TESTIMONIALS.map((testimonial, index) => (
+                <Reveal key={testimonial.name} delay={(index % 2) * 90}>
+                  <figure className="mb-12 border-t border-line-strong pt-6">
+                    <blockquote className="font-display text-[clamp(1.125rem,1rem+0.6vw,1.5rem)] leading-[1.4] tracking-[-0.02em] pretty">
+                      “{testimonial.quote}”
+                    </blockquote>
+                    <figcaption className="flex flex-wrap items-baseline gap-x-3 pt-5">
+                      <span className="text-[0.875rem] text-ink">{testimonial.name}</span>
+                      <span className="label">
+                        {testimonial.role}, {testimonial.company}
+                      </span>
+                      {testimonial.slug ? (
+                        <Link
+                          href={`/work/${testimonial.slug}`}
+                          className="link-wipe text-[0.8125rem] text-oxide"
+                        >
+                          Read the study
+                        </Link>
+                      ) : null}
+                    </figcaption>
+                  </figure>
+                </Reveal>
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      ) : (
+        /* No client quotes yet — so we state our terms instead of borrowing
+           someone else's voice. Everything here is a commitment we control. */
+        <section className="border-b border-line bg-sunken">
+          <div className="frame band grid gap-14 lg:grid-cols-12 lg:gap-16">
+            <div className="lg:col-span-4">
+              <Reveal>
+                <p className="label pb-6">
+                  <span className="text-oxide">06</span> — What you're owed
+                </p>
+                <h2 className="text-title max-w-[13ch]">The terms, in writing.</h2>
+                <p className="max-w-[38ch] pt-8 text-[0.9375rem] leading-relaxed text-soft pretty">
+                  We have no client quotes to show you yet. Rather than borrow someone else's
+                  voice, here is what we commit to — all of it within our control, and all of it
+                  something you can hold us to.
+                </p>
+              </Reveal>
+            </div>
+
+            <div className="lg:col-span-7 lg:col-start-6">
+              <ol className="border-t border-line">
+                {[
+                  ["Nothing to pay until the final review", "No deposit, no card, no commitment at any earlier stage."],
+                  ["The finished site, not a mockup", "Real, working, on your own phone, before you decide."],
+                  ["A fixed price, agreed out loud", "Confirmed on a call before any invoice is raised."],
+                  ["Payment by invoice only", "There is no checkout here and we never ask for card details."],
+                  ["Your domain in your own name", "We connect it. We never hold it."],
+                  ["Everything handed over if you leave", "Code, content and documentation. Cleanly, and without argument."],
+                  ...INCLUDED_MAINTENANCE.slice(0, 1).map((item) => [
+                    "Small changes stay free while you host with us",
+                    `${item}, and everything like it. We don't count them.`,
+                  ]),
+                ].map(([title, detail], index) => (
+                  <Reveal key={title} delay={index * 60}>
+                    <li className="flex items-baseline gap-5 border-b border-line py-5">
+                      <span className="index-marker shrink-0 pt-1">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[1.0625rem] leading-snug text-ink">{title}</span>
+                        <span className="block pt-1.5 text-[0.875rem] leading-relaxed text-soft">
+                          {detail}
+                        </span>
+                      </span>
+                    </li>
+                  </Reveal>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ── Pricing guide ───────────────────────────────────────────────── */}
       <section className="border-b border-line">

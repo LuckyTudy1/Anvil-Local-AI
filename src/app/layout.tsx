@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Instrument_Sans, JetBrains_Mono } from "next/font/google";
 
 import { ThemeScript } from "@/components/site/theme";
-import { BRAND } from "@/lib/brand";
+import { BRAND, displayLegalName } from "@/lib/brand";
 
 import "./globals.css";
 
@@ -39,13 +39,13 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://halden.co.uk";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: `${BRAND.name} — ${BRAND.descriptor} in ${BRAND.location}`,
+    default: `${BRAND.name} — ${BRAND.descriptor}`,
     template: `%s · ${BRAND.name}`,
   },
   description:
     "We design and build bespoke websites for businesses, then show you the finished site for free before you pay anything. No templates, four projects at a time.",
   applicationName: BRAND.name,
-  authors: [{ name: BRAND.legalName }],
+  authors: [{ name: displayLegalName() }],
   keywords: [
     "web design agency",
     "bespoke website design",

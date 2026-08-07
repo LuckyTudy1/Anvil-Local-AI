@@ -1,6 +1,6 @@
 import { Reveal } from "@/components/motion/reveal";
 import { Arrow, ButtonLink } from "@/components/ui/button";
-import { BRAND } from "@/lib/brand";
+import { displayLegalName } from "@/lib/brand";
 
 /**
  * The free-preview promise, drawn as a statement of account.
@@ -35,9 +35,11 @@ export function Statement() {
               You don't pay for a promise.
             </h2>
             <div className="max-w-[46ch] space-y-5 pt-8 text-lede text-soft pretty">
+              {/* Describes the common arrangement, without asserting what any
+                  specific competitor does. */}
               <p>
-                Every other studio asks for half up front, then shows you a flat mockup. You are
-                buying a description of a website from someone you met once.
+                The usual arrangement is half up front against a flat mockup — which means buying
+                a description of a website from someone you have met once.
               </p>
               <p>
                 We do it the other way round. We build the entire thing — real, working, on your
@@ -68,7 +70,7 @@ export function Statement() {
                   <p className="font-display text-[1.375rem] leading-none tracking-[-0.02em]">
                     Statement of account
                   </p>
-                  <p className="label pt-2.5">Illustrative · {BRAND.legalName}</p>
+                  <p className="label pt-2.5">Illustrative · {displayLegalName()}</p>
                 </div>
                 <div className="text-right">
                   <p className="label pb-1.5">Balance due</p>

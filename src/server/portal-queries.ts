@@ -1,7 +1,6 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import type { ProjectStage } from "@prisma/client";
 
 /**
  * Portal data.
@@ -12,49 +11,16 @@ import type { ProjectStage } from "@prisma/client";
  * defending against it in each handler.
  */
 
-export const STAGE_ORDER: ProjectStage[] = [
-  "BRIEF",
-  "DISCOVERY",
-  "DESIGN",
-  "BUILD",
-  "PREVIEW",
-  "REVISIONS",
-  "FINAL_REVIEW",
-  "INVOICING",
-  "HANDOVER",
-  "LIVE",
-];
-
-export const STAGE_LABEL: Record<ProjectStage, string> = {
-  BRIEF: "Brief received",
-  DISCOVERY: "Discovery",
-  DESIGN: "Design",
-  BUILD: "Build",
-  PREVIEW: "Your preview",
-  REVISIONS: "Revisions",
-  FINAL_REVIEW: "Final review",
-  INVOICING: "Invoicing",
-  HANDOVER: "Handover",
-  LIVE: "Live",
-};
-
-/** Where the money stands at each stage — repeated everywhere, deliberately. */
-export const STAGE_COMMERCIAL: Record<ProjectStage, string> = {
-  BRIEF: "Nothing to pay",
-  DISCOVERY: "Nothing to pay",
-  DESIGN: "Nothing to pay",
-  BUILD: "Nothing to pay",
-  PREVIEW: "Nothing to pay — this is free",
-  REVISIONS: "Nothing to pay",
-  FINAL_REVIEW: "Price agreed on this call",
-  INVOICING: "Invoice sent separately by email",
-  HANDOVER: "Settled",
-  LIVE: "Hosting billed annually, if chosen",
-};
-
-export function stageProgress(stage: ProjectStage) {
-  return ((STAGE_ORDER.indexOf(stage) + 1) / STAGE_ORDER.length) * 100;
-}
+// The pipeline vocabulary lives in lib/pipeline so client components can use
+// it too. Re-exported here for the many callers that already import it from
+// the query layer.
+export {
+  STAGE_ORDER,
+  STAGE_LABEL,
+  STAGE_COMMERCIAL,
+  stageProgress,
+  isBeforeInvoicing,
+} from "@/lib/pipeline";
 
 export async function getPortalOverview(clientId: string) {
   const [client, appointments, unreadMessages, files] = await Promise.all([

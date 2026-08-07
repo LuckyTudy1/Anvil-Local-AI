@@ -9,19 +9,40 @@
  * letter is a hand-plotted path — no font dependency, no outlined text.
  */
 
+/**
+ * Brand facts.
+ *
+ * Everything that could be checked by a visitor is read from the environment
+ * and rendered only when it has actually been set. There are no invented
+ * founding dates, company registrations, phone numbers or addresses here —
+ * an unset field disappears from the page rather than being filled with a
+ * plausible-looking placeholder that would read as a claim.
+ *
+ * Set these in `.env` before going live. See README → "Before you launch".
+ */
 export const BRAND = {
   name: "Halden",
-  legalName: "Halden Studio Ltd",
   domain: "halden.co.uk",
   tagline: "Websites built like architecture.",
   /** From Old Norse *halda* — to hold, to keep. */
   etymology: "Old Norse halda — to hold, to keep.",
   descriptor: "Bespoke web design studio",
-  founded: 2019,
-  location: "London",
-  email: "studio@halden.co.uk",
-  phone: "+44 20 3000 0000",
+
+  /** Registered company name. Blank until the company actually exists. */
+  legalName: process.env.NEXT_PUBLIC_LEGAL_NAME || "",
+  /** Companies House number. Blank until registered. */
+  companyNumber: process.env.NEXT_PUBLIC_COMPANY_NUMBER || "",
+  /** Trading location, e.g. "London". Blank hides every location claim. */
+  location: process.env.NEXT_PUBLIC_STUDIO_LOCATION || "",
+  /** Year the studio started trading. Blank hides "Est." everywhere. */
+  founded: process.env.NEXT_PUBLIC_FOUNDED || "",
+  email: process.env.NEXT_PUBLIC_STUDIO_EMAIL || "studio@halden.co.uk",
+  /** Blank hides the phone number rather than showing a fake one. */
+  phone: process.env.NEXT_PUBLIC_STUDIO_PHONE || "",
 } as const;
+
+/** The name to use in legal footers — falls back to the trading name. */
+export const displayLegalName = () => BRAND.legalName || BRAND.name;
 
 /** Mark geometry on a 64×64 artboard. */
 export const MARK = {

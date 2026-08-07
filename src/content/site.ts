@@ -1,5 +1,22 @@
-/** Process, principles, testimonials and FAQs. All copy lives here so a
- *  non-developer can edit the site's voice without touching a component. */
+/**
+ * Process, principles and FAQs.
+ *
+ * Editorial rule for this file: nothing here may state a fact about Halden's
+ * history, client count, past results or performance. The studio is new, and
+ * every such claim would be invented.
+ *
+ * What is allowed:
+ *   · what we offer and how we work (a promise, kept or not)
+ *   · what things cost (a price we set)
+ *   · policies and commitments (things within our control)
+ *
+ * What is not:
+ *   · "94 projects delivered", "our sites load in 1.1s", "a third of clients…"
+ *   · testimonials, unless a real named client has approved the wording
+ *   · anything phrased as a track record
+ *
+ * When you have genuine numbers, add them — and cite where they came from.
+ */
 
 export type ProcessStage = {
   index: string;
@@ -10,7 +27,7 @@ export type ProcessStage = {
   detail: string;
   /** What they physically receive at the end of the stage. */
   deliverables: string[];
-  /** The commercial state at this point — reinforces the free-preview model. */
+  /** The commercial state at this point — the free-preview model in one line. */
   commercial: string;
 };
 
@@ -31,7 +48,7 @@ export const PROCESS: ProcessStage[] = [
     duration: "45 minutes",
     summary: "We talk it through properly, then go away and think.",
     detail:
-      "Forty-five minutes on a call — evenings and weekends, because you are running a business during the day. We go through the brief, argue with a couple of your assumptions, and get to the thing underneath the thing. You will usually leave this call knowing something about your own business you had not put into words before.",
+      "Forty-five minutes on a call — evenings and weekends, because you are running a business during the day. We go through the brief, push back on a couple of assumptions, and get to the thing underneath the thing you asked for.",
     deliverables: ["A written strategy note", "Sitemap and page-by-page intent", "A clear scope, in plain English"],
     commercial: "Free. Still nothing to pay.",
   },
@@ -51,7 +68,7 @@ export const PROCESS: ProcessStage[] = [
     duration: "45 minutes, plus your own time",
     summary: "You see the finished website. It costs nothing.",
     detail:
-      "We walk you through the entire site on a private link, then leave you alone with it for as long as you want. Click everything. Show it to your partner, your accountant, the person whose taste you trust. Then tell us what is wrong. This is the stage most agencies charge four thousand pounds to reach.",
+      "We walk you through the entire site on a private link, then leave you alone with it for as long as you want. Click everything. Show it to your partner, your accountant, the person whose taste you trust. Then tell us what is wrong.",
     deliverables: ["A private preview link", "A recorded walkthrough", "A written list of your revisions"],
     commercial: "Still free. You have paid nothing and you owe nothing.",
   },
@@ -61,7 +78,7 @@ export const PROCESS: ProcessStage[] = [
     duration: "1–2 weeks",
     summary: "We change what needs changing.",
     detail:
-      "Your notes get worked through properly — not deflected, not argued down. If something is a bad idea we will tell you why, and then we will usually do it anyway, because it is your business and you know your customers better than we do.",
+      "Your notes get worked through properly — not deflected, not argued down. If we think something is a mistake we will tell you why, and then we will usually do it anyway, because it is your business and you know your customers better than we do.",
     deliverables: ["Every note addressed, individually", "An updated preview", "A revision log you can check off"],
     commercial: "Still free.",
   },
@@ -89,31 +106,32 @@ export const PROCESS: ProcessStage[] = [
 
 export type Principle = { index: string; title: string; body: string };
 
+/** Commitments — things we control and can be held to. Not a track record. */
 export const PRINCIPLES: Principle[] = [
   {
     index: "i",
     title: "You see it before you buy it",
-    body: "We build the entire website first and show you the finished thing, free. No deposit, no card, no commitment. If it is not right, you walk away having lost nothing but an afternoon. We take the risk because we are confident, and because the alternative — asking strangers for four thousand pounds up front — is how the industry earned its reputation.",
+    body: "We build the entire website first and show you the finished thing, free. No deposit, no card, no commitment. If it is not right, you walk away having lost nothing but an afternoon. We take that risk deliberately — asking a stranger for thousands of pounds up front, on the strength of a slide deck, is how this industry earned its reputation.",
   },
   {
     index: "ii",
-    title: "One studio, four projects at a time",
-    body: "We are not scaling. Four live projects is the ceiling and it is not going up. It means the person you meet on the discovery call is the person who designs it and the person who writes the code — not an account manager relaying instructions to a team you never meet.",
+    title: "Four projects at a time, maximum",
+    body: "That is the ceiling and it is not going up. It means the person you meet on the discovery call is the person who designs your site and the person who writes its code — not an account manager relaying instructions to a team you never meet. It also means we sometimes have to ask you to wait.",
   },
   {
     index: "iii",
     title: "Nothing is a template",
-    body: "No themes, no page builders, no starter kits, no library of layouts we reach for when the deadline gets close. Every site is composed for one business. It is slower and more expensive to work this way, which is exactly why it looks different when it is finished.",
+    body: "No themes, no page builders, no starter kits, no library of layouts we reach for when a deadline gets close. Every site is composed for one business. It is slower and more expensive to work this way, which is exactly why it looks different when it is finished.",
   },
   {
     index: "iv",
     title: "Fast is a design decision",
-    body: "Our slowest site loads in 1.1 seconds on a mid-range Android over 4G. That is not a technical achievement, it is a design constraint applied from the first sketch. Every heavy thing on a page is a choice, and we make very few of them.",
+    body: "Performance is a constraint we apply from the first sketch, not an optimisation pass at the end. Every heavy thing on a page — a font, a script, an image, an animation — has to earn its place, and most do not. We will show you the numbers for your own site before it launches.",
   },
   {
     index: "v",
-    title: "We tell you when you are wrong",
-    body: "You are paying for judgement, not compliance. If your idea will cost you customers we will say so on the call, with reasons. Then we will listen to yours, because you know your trade and we know ours, and the good version is almost always somewhere between the two.",
+    title: "We tell you when we think you are wrong",
+    body: "You are paying for judgement, not compliance. If we think an idea will cost you customers we will say so on the call, with reasons. Then we will listen to yours, because you know your trade and we know ours, and the good version is usually somewhere between the two.",
   },
   {
     index: "vi",
@@ -122,6 +140,13 @@ export const PRINCIPLES: Principle[] = [
   },
 ];
 
+/**
+ * Testimonials.
+ *
+ * Empty by design. A quote here must come from a real client who has approved
+ * the exact wording. Add entries only when that is true — the homepage and work
+ * pages hide the section entirely while this is empty.
+ */
 export type Testimonial = {
   quote: string;
   name: string;
@@ -131,54 +156,7 @@ export type Testimonial = {
   slug?: string;
 };
 
-export const TESTIMONIALS: Testimonial[] = [
-  {
-    quote:
-      "They showed us the entire finished website before asking for a penny. I have commissioned four websites in twenty years and I have never once seen the thing I was buying before I had paid for most of it.",
-    name: "Marianne Clarke",
-    role: "Senior Partner",
-    company: "Fenwick & Clarke",
-    slug: "fenwick-clarke",
-  },
-  {
-    quote:
-      "I asked for a website and they asked me what my Tuesdays looked like. I did not understand the question at the time. We have not closed mid-week since.",
-    name: "Dev Aggarwal",
-    role: "Founder",
-    company: "The Salt Room",
-    slug: "the-salt-room",
-  },
-  {
-    quote:
-      "Halden came to the mill, stood at the trade counter for a morning, and then told us we did not need a website. That morning is why we picked them.",
-    name: "Tom Ridgeway",
-    role: "Managing Director",
-    company: "Ridgeway Timber",
-    slug: "ridgeway-timber",
-  },
-  {
-    quote:
-      "I was sceptical about being told to stop explaining and let people look. Our average commission has gone up more than four times.",
-    name: "Isla Aubrey",
-    role: "Master Binder",
-    company: "Aubrey Fine Bindery",
-    slug: "aubrey-fine",
-  },
-  {
-    quote:
-      "Three years of hosting with them. Two support emails, both answered within the hour, both fixed the same day. It is the least eventful supplier relationship I have, and that is the highest praise I can give.",
-    name: "Priya Raman",
-    role: "Practice Manager",
-    company: "Loxley Dental",
-  },
-  {
-    quote:
-      "They talked me out of half the features I asked for and the site converts better than anything I have had built. I have since apologised for arguing.",
-    name: "Ewan Traill",
-    role: "Owner",
-    company: "North Face Roofing",
-  },
-];
+export const TESTIMONIALS: Testimonial[] = [];
 
 export type Faq = { question: string; answer: string; category: string };
 
@@ -193,49 +171,49 @@ export const FAQS: Faq[] = [
     category: "Money",
     question: "How do I actually pay, then?",
     answer:
-      "After the final review we send a professional invoice by email, raised in our accounting system. You pay it by bank transfer or card through the link on the invoice itself. Payment never happens on this platform — we deliberately do not collect card details anywhere, which also means there is nothing here for anyone to steal.",
+      "After the final review we send a professional invoice by email, raised in our accounting system. You pay it by bank transfer or by card through the link on the invoice itself. Payment never happens on this platform — we deliberately do not collect card details anywhere, which also means there is nothing here for anyone to steal.",
   },
   {
     category: "Money",
     question: "What does a website actually cost?",
     answer:
-      "Most projects land between £4,500 and £18,000, and the pricing page breaks down what sits at each level. The honest answer is that we cannot tell you until we have had the discovery call, because the price depends on scope and the scope depends on your business. What we can promise is that the number is agreed before any invoice exists, out loud, on a call.",
+      "Our pricing starts at £4,500 for a focused site and rises with scope; the pricing page breaks down what sits at each level. We cannot give you an exact number until we have had the discovery call, because the price depends on scope and the scope depends on your business. What we can promise is that the figure is agreed out loud, on a call, before any invoice exists.",
   },
   {
     category: "Money",
     question: "Is there a payment plan?",
     answer:
-      "Yes. Larger projects are usually split across two or three invoices, agreed at the final review. We will never take a payment you have not seen coming and explicitly agreed to.",
+      "Yes. Larger projects can be split across two or three invoices, agreed at the final review. We will never take a payment you have not seen coming and explicitly agreed to.",
   },
   {
     category: "Process",
-    question: "Why would you build the whole thing for free?",
+    question: "Why would you build the whole thing before being paid?",
     answer:
-      "Because it removes the only real risk in commissioning a website — that you spend thousands and hate the result. We can afford to work this way because we take on four projects at a time and we are good at reading a brief. In six years, three clients have walked away at preview stage. We consider that a rounding error and a fair price for everyone else's confidence.",
+      "Because it removes the only real risk in commissioning a website — that you spend thousands and hate the result. We can work this way because we take on four projects at a time and we read a brief carefully before accepting it. It puts the risk on us, which is where we think it belongs.",
   },
   {
     category: "Process",
     question: "How long does it take?",
     answer:
-      "Three to four weeks for a focused site, six to eight for a full identity-led build, and ten to sixteen for platform work. The clock starts after the discovery call. The main thing that slows a project down is waiting for content from your side, so we usually offer to write it.",
+      "Three to four weeks for a focused site, six to eight for a full identity-led build, and ten to sixteen for platform work. The clock starts after the discovery call. The most common cause of delay is waiting for content from your side, so we usually offer to write it.",
   },
   {
     category: "Process",
     question: "How many revisions do I get?",
     answer:
-      "Two rounds on the smallest projects, three on most, and as many as it takes on platform engagements. In practice we have never invoked the limit. If a site is not right yet, arguing about a revision count is not how we would want to spend the afternoon.",
+      "Two rounds on the smallest projects, three on most, and as many as it takes on platform engagements. In practice we would rather get the site right than count rounds — if something is not working yet, arguing about a number is not how we want to spend the afternoon.",
   },
   {
     category: "Process",
     question: "Do I need to have my content ready?",
     answer:
-      "No, and most clients do not. We will work from what you have, interview you for the rest, and write drafts for you to correct. Waiting until your copy is perfect is the single most common reason website projects stall for a year.",
+      "No. We will work from whatever you have, interview you for the rest, and write drafts for you to correct. Waiting until your copy is perfect is the single most common reason website projects stall for a year.",
   },
   {
     category: "Hosting",
     question: "Do I have to host with you?",
     answer:
-      "Not at all. You can take the finished site and host it wherever you like — we will hand over the code, the content and full documentation, and help your team deploy it. Roughly a third of our clients do exactly this.",
+      "Not at all. You can take the finished site and host it wherever you like — we will hand over the code, the content and full documentation, and help your team deploy it. Managed hosting is an option, never a condition.",
   },
   {
     category: "Hosting",
@@ -265,25 +243,31 @@ export const FAQS: Faq[] = [
     category: "Practical",
     question: "I am not in the UK. Does that matter?",
     answer:
-      "No. Around a fifth of our work is overseas. The booking calendar converts to your timezone automatically, and we will find a time that is civilised at both ends.",
+      "No. The booking calendar converts to your timezone automatically, and we will find a time that is civilised at both ends. Everything else happens over email, video and the portal.",
   },
   {
     category: "Practical",
     question: "What if I already have a website I quite like?",
     answer:
-      "Then say so on the call and we will tell you honestly whether it is worth rebuilding. We have talked several people out of a project and pointed them at a five-hundred-pound fix instead. It costs us a job and earns us a referral, which has turned out to be a reasonable trade.",
+      "Then say so on the call and we will tell you honestly whether it is worth rebuilding. If the answer is a few hundred pounds of fixes rather than a new site, that is what we will say — we would rather lose the job than sell you something you do not need.",
   },
   {
     category: "Practical",
-    question: "Will I be dealing with a junior?",
+    question: "Who will I actually be dealing with?",
     answer:
-      "No. There are no juniors, no account managers, and no offshore team. The person on your discovery call designs your website and writes its code. That is the whole reason we cap the studio at four live projects.",
+      "The person on your discovery call designs your website and writes its code. There are no juniors, no account managers and no offshore team. That is the whole reason the studio is capped at four live projects.",
+  },
+  {
+    category: "Practical",
+    question: "You're a new studio. Why should I take the risk?",
+    answer:
+      "You are not taking one — that is the entire point of how we work. You see the finished website, in full, before you spend anything. If it is not good enough you walk away and it has cost you a form and two calls. We are the ones carrying the risk, and we would rather earn a portfolio that way than fake one.",
   },
 ];
 
 export const FAQ_CATEGORIES = ["Money", "Process", "Hosting", "Practical"] as const;
 
-/** Rolling marquee of the sectors we work in. Deliberately unglamorous. */
+/** Sectors we build for. A statement of who the studio is aimed at. */
 export const SECTORS = [
   "Chartered surveyors",
   "Restaurants",

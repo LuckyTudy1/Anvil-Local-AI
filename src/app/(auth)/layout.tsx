@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { HaldenLogo, HaldenMark } from "@/components/brand/logo";
 import { ThemeToggle } from "@/components/site/theme";
-import { BRAND } from "@/lib/brand";
+import { BRAND, displayLegalName } from "@/lib/brand";
 
 /**
  * Sign-in shell.
@@ -77,7 +77,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
 
         <footer className="p-6 lg:px-14">
           <p className="font-mono text-[0.6875rem] uppercase tracking-[0.14em] text-faint">
-            {BRAND.legalName} · {BRAND.location}
+            {[displayLegalName(), BRAND.location].filter(Boolean).join(" · ")}
           </p>
         </footer>
       </main>

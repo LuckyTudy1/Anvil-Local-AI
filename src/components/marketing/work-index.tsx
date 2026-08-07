@@ -17,7 +17,11 @@ import { cn } from "@/lib/utils";
  */
 export function WorkIndex() {
   const [active, setActive] = useState(0);
-  const study = CASE_STUDIES[active]!;
+  const study = CASE_STUDIES[active];
+
+  // Nothing published yet. Callers render their own empty state; this guard
+  // exists so the component can never crash on an empty portfolio.
+  if (!study) return null;
 
   return (
     <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">

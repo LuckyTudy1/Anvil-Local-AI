@@ -40,7 +40,8 @@ export function Masthead({ nextSlot }: { nextSlot?: string | null }) {
             <Reveal>
               <p className="label flex items-center gap-3 pb-8">
                 <span className="inline-block h-px w-8 bg-oxide" />
-                {BRAND.descriptor} · Est. {BRAND.founded}
+                {BRAND.descriptor}
+                {BRAND.location ? ` · ${BRAND.location}` : ""}
               </p>
             </Reveal>
 
@@ -66,9 +67,11 @@ export function Masthead({ nextSlot }: { nextSlot?: string | null }) {
           <div className="flex flex-col justify-end lg:col-span-4 lg:col-start-9">
             <Reveal delay={520}>
               <div className="border-t border-ink pt-5">
+                {/* Only statements of policy — nothing that claims a history
+                    or a track record the studio does not yet have. */}
                 <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5">
                   {[
-                    ["Practice", `${BRAND.location}, UK`],
+                    ...(BRAND.location ? [["Practice", `${BRAND.location}, UK`]] : []),
                     ["Capacity", "Four projects at a time"],
                     ["Method", "Bespoke — never templated"],
                     ["Terms", "See it finished, then pay"],

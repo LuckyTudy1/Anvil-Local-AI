@@ -1,4 +1,4 @@
-import { BRAND, BRAND_COLOURS } from "@/lib/brand";
+import { BRAND, BRAND_COLOURS, displayLegalName } from "@/lib/brand";
 
 /**
  * Email chrome.
@@ -172,7 +172,7 @@ export function renderEmail(options: LayoutOptions) {
               <a href="${site}" style="color:${SOFT};text-decoration:underline;">${BRAND.domain}</a>
             </p>
             <p style="margin:0;font-family:${MONO};font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:${FAINT};">
-              ${BRAND.legalName} · ${BRAND.location} · Est. ${BRAND.founded}
+              ${[displayLegalName(), BRAND.location].filter(Boolean).join(" · ")}
             </p>
           </td>
         </tr>
@@ -216,7 +216,11 @@ export function renderPlainText(options: LayoutOptions) {
     );
   }
 
-  lines.push("", `${BRAND.email} · ${BRAND.domain}`, `${BRAND.legalName} · ${BRAND.location}`);
+  lines.push(
+    "",
+    `${BRAND.email} · ${BRAND.domain}`,
+    [displayLegalName(), BRAND.location].filter(Boolean).join(" · "),
+  );
 
   return lines.join("\n");
 }
