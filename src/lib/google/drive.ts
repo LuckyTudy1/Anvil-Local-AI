@@ -1,50 +1,27 @@
 import "server-only";
 
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { GOOGLE_SCOPES, getAccessToken, googleFetch, isGoogleConfigured } from "@/lib/google/auth";
-import { slugify } from "@/lib/utils";
 
 /**
- * Client file storage.
+ * Google Drive as a storage backend.
  *
- * Uploads go to a Google Drive folder — one sub-folder per client, named with
- * the order number so the studio's Drive mirrors the admin console. When Drive
- * isn't configured (local development, or a self-hosted deployment that would
- * rather not involve Google) files fall back to disk under ./uploads.
+ * One sub-folder per client, named with the order number, so the studio's Drive
+ * mirrors the admin console. This module knows only about Drive — the decision
+ * about *which* backend to use lives in `lib/storage`.
  */
 
 const scopes = [GOOGLE_SCOPES.drive];
-const UPLOAD_ENDPOINT = "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink";
+const UPLOAD_ENDPOINT =
+  "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink";
 const FILES_API = "https://www.googleapis.com/drive/v3/files";
 
-export const ACCEPTED_UPLOAD_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/avif",
-  "image/svg+xml",
-  "application/pdf",
-  "application/zip",
-  "text/plain",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-];
-
-export function maxUploadBytes() {
-  return Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+export function isDriveConfigured() {
+  return isGoogleConfigured() && Boolean(process.env.GOOGLE_DRIVE_FOLDER_ID);
 }
 
-export type StoredFile = {
-  url: string;
-  driveFileId?: string;
-  storage: "drive" | "local";
-};
-
-type FolderCache = Map<string, string>;
-const folderCache: FolderCache = new Map();
+const folderCache = new Map<string, string>();
 
 /** Finds — or creates once — the client's folder inside the studio root folder. */
 async function ensureClientFolder(orderNumber: string): Promise<string | null> {
@@ -85,10 +62,13 @@ async function ensureClientFolder(orderNumber: string): Promise<string | null> {
  * body — the boundary is generated per request so it can never appear in the
  * payload.
  */
-async function uploadToDrive(
+export async function storeOnDrive(
   file: { name: string; mimeType: string; bytes: Buffer },
-  parentId: string,
-): Promise<StoredFile | null> {
+  orderNumber: string,
+): Promise<{ url: string; driveFileId: string; storage: "drive" } | null> {
+  const parentId = await ensureClientFolder(orderNumber);
+  if (!parentId) return null;
+
   const token = await getAccessToken(scopes);
   if (!token) return null;
 
@@ -122,46 +102,4 @@ async function uploadToDrive(
     url: data.webViewLink ?? `https://drive.google.com/file/d/${data.id}/view`,
     storage: "drive",
   };
-}
-
-async function storeLocally(
-  file: { name: string; mimeType: string; bytes: Buffer },
-  orderNumber: string,
-): Promise<StoredFile> {
-  const directory = join(process.cwd(), "uploads", orderNumber);
-  await mkdir(directory, { recursive: true });
-  const safeName = `${randomUUID().slice(0, 8)}-${slugify(file.name.replace(/\.[^.]+$/, ""))}${
-    file.name.match(/\.[^.]+$/)?.[0] ?? ""
-  }`;
-  await writeFile(join(directory, safeName), new Uint8Array(file.bytes));
-  return { url: `/api/files/${orderNumber}/${safeName}`, storage: "local" };
-}
-
-export async function storeClientFile(
-  file: { name: string; mimeType: string; bytes: Buffer },
-  orderNumber: string,
-): Promise<StoredFile> {
-  if (isGoogleConfigured() && process.env.GOOGLE_DRIVE_FOLDER_ID) {
-    const folder = await ensureClientFolder(orderNumber);
-    if (folder) {
-      const uploaded = await uploadToDrive(file, folder);
-      if (uploaded) return uploaded;
-    }
-    console.warn("[drive] falling back to local storage for", orderNumber);
-  }
-  return storeLocally(file, orderNumber);
-}
-
-/** Rejects anything we don't want on the studio's Drive before it gets there. */
-export function validateUpload(file: { size: number; type: string; name: string }) {
-  if (file.size > maxUploadBytes()) {
-    return { ok: false as const, reason: `Files must be under ${process.env.MAX_UPLOAD_MB ?? 25}MB.` };
-  }
-  if (file.size === 0) {
-    return { ok: false as const, reason: "That file appears to be empty." };
-  }
-  if (!ACCEPTED_UPLOAD_TYPES.includes(file.type)) {
-    return { ok: false as const, reason: "We accept images, PDFs, documents and zip archives." };
-  }
-  return { ok: true as const };
 }

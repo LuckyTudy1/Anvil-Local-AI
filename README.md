@@ -209,6 +209,67 @@ npm run db:studio    # Prisma Studio
 
 ---
 
+## Deploying
+
+Recommended stack, all free at low volume: **Vercel** (app) + **Neon** (Postgres)
++ **Vercel Blob** (uploads) + **Resend** (email).
+
+### 1. Database — Neon
+
+Create a project at neon.tech, copy the pooled connection string. It looks like
+`postgresql://user:pass@ep-xxx-pooler.region.aws.neon.tech/neondb?sslmode=require`.
+Use the **pooled** one — serverless functions open a lot of short connections.
+
+### 2. App — Vercel
+
+Import the GitHub repo at vercel.com/new. Framework detection handles the rest;
+the build command is already `prisma generate && next build`.
+
+Set these environment variables before the first deploy:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | The Neon pooled string |
+| `AUTH_SECRET` | `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"` |
+| `NEXT_PUBLIC_SITE_URL` | `https://your-domain.com` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Your admin login |
+| `EMAIL_FROM`, `RESEND_API_KEY` | From Resend, once the domain is verified |
+| `NEXT_PUBLIC_*` brand facts | Only the ones you can substantiate — see above |
+
+### 3. Uploads — Vercel Blob
+
+In the Vercel project: **Storage → Create Database → Blob**, then connect it.
+Vercel injects `BLOB_READ_WRITE_TOKEN` automatically; nothing else to do.
+
+Skipping this doesn't break the site, but uploads will return an error until
+it's configured — `lib/storage.ts` refuses to write to a serverless filesystem
+rather than silently losing files.
+
+### 4. Create the schema and admin account
+
+Once deployed, from your own machine with `DATABASE_URL` pointed at Neon:
+
+```bash
+npx prisma db push
+npx prisma db seed
+```
+
+### 5. Domain and email
+
+Add your domain in Vercel (Settings → Domains) and follow the DNS instructions.
+Verify the same domain in Resend so booking confirmations don't land in spam.
+
+### Notes for other hosts
+
+- **Railway, Render, Fly.io** all work and give you a persistent disk, so the
+  local-disk upload backend is viable — remove the production guard in
+  `lib/storage.ts` if you go that route.
+- **Netlify** has the same read-only filesystem as Vercel, so it needs Blob,
+  Drive or an S3 adapter.
+- Rate limiting is in-process (`lib/rate-limit.ts`). Across several instances
+  each keeps its own counters, which loosens the effective limit. Swap the Map
+  for Redis if that matters.
+
 ## Adding your first case study
 
 When you finish a project and the client agrees to publish:

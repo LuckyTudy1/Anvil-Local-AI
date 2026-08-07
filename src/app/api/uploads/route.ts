@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 
-import { storeClientFile, validateUpload } from "@/lib/google/drive";
+import { storeClientFile, validateUpload } from "@/lib/storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 
 /**

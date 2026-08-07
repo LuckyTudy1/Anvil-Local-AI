@@ -11,7 +11,7 @@ import {
   appointmentRescheduledEmail,
 } from "@/lib/email/templates";
 import { cancelCalendarEvent, updateCalendarEvent } from "@/lib/google/calendar";
-import { storeClientFile, validateUpload } from "@/lib/google/drive";
+import { storeClientFile, validateUpload } from "@/lib/storage";
 import { generateChangeReference } from "@/lib/references";
 import { cancelSchema, changeRequestSchema, messageSchema, rescheduleSchema } from "@/lib/validation";
 import { loadAvailabilityWindows, loadBlocks, loadBusyIntervals } from "@/server/booking-queries";
