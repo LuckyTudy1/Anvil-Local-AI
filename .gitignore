@@ -20,3 +20,10 @@ tsconfig.tsbuildinfo
 .vercel
 
 /uploads/
+
+# Local scratch / test artefacts — never commit
+.admin-state.json
+.shots.mjs
+.adminshot.mjs
+.e2e.mjs
+*.local.mjs
