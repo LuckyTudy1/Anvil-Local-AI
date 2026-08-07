@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .field { fill: #17150F; }
+    .mark  { fill: #F3EFE6; }
+    @media (prefers-color-scheme: dark) {
+      .field { fill: #F3EFE6; }
+      .mark  { fill: #17150F; }
+    }
+  </style>
+  <rect class="field" width="64" height="64" rx="14"/>
+  <g class="mark" transform="translate(32 32) scale(0.66) translate(-32 -32)">
+    <path d="M14 6h6v52h-6z"/>
+    <path d="M44 6h6v52h-6z"/>
+    <path d="M4 24h56v6H4z"/>
+  </g>
+</svg>

@@ -1,0 +1,620 @@
+// Halden — data model
+// -----------------------------------------------------------------------------
+// Money is stored as integer pence (GBP) throughout. Never floats.
+// All timestamps are stored UTC; `timezone` fields record the wall-clock context
+// a human booked in, so we can render their original intent back to them.
+// -----------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Identity ────────────────────────────────────────────────────────────────
+
+enum Role {
+  CLIENT
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  role         Role     @default(CLIENT)
+  passwordHash String? // admins only — clients authenticate with emailed codes
+  tokenVersion Int      @default(0) // bump to invalidate every issued session
+  lastSeenAt   DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientId String?
+
+  loginCodes LoginCode[]
+
+  @@index([clientId])
+}
+
+/// Short-lived, single-use sign-in codes emailed to clients.
+model LoginCode {
+  id        String    @id @default(cuid())
+  codeHash  String // sha256 of the 6-character code — never the code itself
+  expiresAt DateTime
+  consumedAt DateTime?
+  attempts  Int       @default(0)
+  createdAt DateTime  @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String
+
+  @@index([userId, expiresAt])
+}
+
+// ─── Clients & briefs ────────────────────────────────────────────────────────
+
+enum ClientStatus {
+  ENQUIRY // brief submitted, discovery not yet held
+  ACTIVE // work in flight
+  DELIVERED // site handed over
+  RETAINED // hosting / maintenance client
+  DORMANT
+  LOST
+}
+
+enum ContactPreference {
+  EMAIL
+  PHONE
+  VIDEO_CALL
+  WHATSAPP
+}
+
+enum BudgetBand {
+  UNDER_2K
+  BAND_2K_5K
+  BAND_5K_10K
+  BAND_10K_20K
+  OVER_20K
+  UNSURE
+}
+
+model Client {
+  id           String       @id @default(cuid())
+  orderNumber  String       @unique // e.g. HLD-4F82A1 — public-facing, non-guessable
+  contactName  String
+  businessName String
+  email        String
+  phone        String
+  website      String?
+  businessType String
+  timezone     String       @default("Europe/London")
+  status       ClientStatus @default(ENQUIRY)
+  contactPreference ContactPreference @default(EMAIL)
+  budgetBand   BudgetBand   @default(UNSURE)
+  /// Internal-only commercial notes. Never exposed to the client portal.
+  internalNotes String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  brief         Brief?
+  users         User[]
+  projects      Project[]
+  appointments  Appointment[]
+  files         FileAsset[]
+  messages      Message[]
+  invoices      Invoice[]
+  hosting       HostingAccount[]
+  domains       Domain[]
+  changeRequests ChangeRequest[]
+  annualReports AnnualReport[]
+  activity      ActivityLog[]
+
+  @@index([status])
+  @@index([email])
+}
+
+/// The discovery brief captured by the public booking form.
+model Brief {
+  id                 String   @id @default(cuid())
+  whatBusinessDoes   String   @db.Text
+  dreamWebsite       String   @db.Text
+  competitors        String?  @db.Text
+  /// Inspiration URLs the client pasted, alongside any uploaded references.
+  inspirationUrls    String[] @default([])
+  requiredFeatures   String[] @default([])
+  pagesRequired      String[] @default([])
+  addOnsInterestedIn String[] @default([])
+  hostingPreference  HostingPreference @default(UNDECIDED)
+  additionalNotes    String?  @db.Text
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String @unique
+}
+
+enum HostingPreference {
+  SELF_HOSTED // Option A — we deliver, they host
+  MANAGED // Option B — we host, they own the domain
+  UNDECIDED
+}
+
+// ─── Projects ────────────────────────────────────────────────────────────────
+
+enum ProjectStage {
+  BRIEF
+  DISCOVERY
+  DESIGN
+  BUILD
+  PREVIEW
+  REVISIONS
+  FINAL_REVIEW
+  INVOICING
+  HANDOVER
+  LIVE
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+model Project {
+  id          String        @id @default(cuid())
+  reference   String        @unique // e.g. HLD-4F82A1-P1
+  title       String
+  stage       ProjectStage  @default(BRIEF)
+  status      ProjectStatus @default(ACTIVE)
+  /// Agreed scope price in pence. Set at final review, invoiced externally.
+  quotedPence Int?
+  agreedPence Int?
+  previewUrl  String?
+  liveUrl     String?
+  /// The free preview the client sees before any money changes hands.
+  previewReleasedAt DateTime?
+  approvedAt  DateTime?
+  launchedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  appointments   Appointment[]
+  files          FileAsset[]
+  invoices       Invoice[]
+  addOns         ProjectAddOn[]
+  changeRequests ChangeRequest[]
+  hosting        HostingAccount?
+
+  @@index([clientId])
+  @@index([stage])
+}
+
+model ProjectAddOn {
+  id         String @id @default(cuid())
+  key        String // matches a key in lib/pricing.ts
+  label      String
+  pricePence Int
+  createdAt  DateTime @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+
+  @@index([projectId])
+}
+
+// ─── Appointments ────────────────────────────────────────────────────────────
+
+enum AppointmentType {
+  DISCOVERY
+  PREVIEW
+  FINAL_REVIEW
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  RESCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Appointment {
+  id        String            @id @default(cuid())
+  reference String            @unique
+  type      AppointmentType
+  status    AppointmentStatus @default(SCHEDULED)
+  startsAt  DateTime // UTC
+  endsAt    DateTime // UTC
+  timezone  String // IANA zone the client chose when booking
+  meetingUrl String?
+  /// Notes the admin takes during/after the call.
+  outcomeNotes String? @db.Text
+  clientNotes  String? @db.Text
+  googleEventId String?
+  rescheduledFromId String?
+  cancelledAt   DateTime?
+  cancellationReason String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  projectId String?
+
+  reminders AppointmentReminder[]
+
+  @@index([startsAt])
+  @@index([clientId])
+  @@index([status, startsAt])
+}
+
+model AppointmentReminder {
+  id       String   @id @default(cuid())
+  sendAt   DateTime
+  sentAt   DateTime?
+  channel  String   @default("email")
+
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  appointmentId String
+
+  @@index([sendAt, sentAt])
+}
+
+/// Recurring weekly availability. Minutes are from midnight, in STUDIO_TIMEZONE.
+model AvailabilityRule {
+  id          String  @id @default(cuid())
+  dayOfWeek   Int // 0 = Sunday … 6 = Saturday
+  startMinute Int
+  endMinute   Int
+  active      Boolean @default(true)
+
+  @@unique([dayOfWeek, startMinute, endMinute])
+}
+
+/// One-off blackout windows (holidays, existing commitments).
+model AvailabilityBlock {
+  id      String   @id @default(cuid())
+  startsAt DateTime
+  endsAt   DateTime
+  reason  String?
+  createdAt DateTime @default(now())
+
+  @@index([startsAt, endsAt])
+}
+
+// ─── Files ───────────────────────────────────────────────────────────────────
+
+enum FileKind {
+  INSPIRATION
+  LOGO
+  BRAND_ASSET
+  CONTENT
+  DELIVERABLE
+  INVOICE_COPY
+  OTHER
+}
+
+model FileAsset {
+  id          String   @id @default(cuid())
+  kind        FileKind @default(OTHER)
+  name        String
+  mimeType    String
+  sizeBytes   Int
+  url         String
+  driveFileId String?
+  uploadedBy  Role     @default(CLIENT)
+  createdAt   DateTime @default(now())
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  projectId String?
+
+  @@index([clientId, kind])
+}
+
+// ─── Messaging ───────────────────────────────────────────────────────────────
+
+model Message {
+  id         String   @id @default(cuid())
+  authorRole Role
+  authorName String
+  body       String   @db.Text
+  readAt     DateTime?
+  createdAt  DateTime @default(now())
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  @@index([clientId, createdAt])
+}
+
+// ─── Invoicing (external records only — no card data ever touches this app) ──
+
+enum InvoiceKind {
+  PROJECT
+  HOSTING
+  MAINTENANCE
+  CHANGE_REQUEST
+  ADD_ON
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  VOID
+}
+
+/// A *record* of an invoice raised in an external system (Stripe Invoicing,
+/// QuickBooks, or manual). Halden never collects payment — this table exists so
+/// the studio can see money owed and paid alongside the work.
+model Invoice {
+  id          String        @id @default(cuid())
+  reference   String        @unique
+  kind        InvoiceKind
+  status      InvoiceStatus @default(DRAFT)
+  amountPence Int
+  currency    String        @default("GBP")
+  description String
+  /// Link to the invoice in the external system — the only place a client pays.
+  externalUrl String?
+  externalRef String?
+  issuedAt    DateTime?
+  dueAt       DateTime?
+  paidAt      DateTime?
+  /// Financial year the invoice belongs to, for annual reporting.
+  periodYear  Int
+  notes       String? @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  projectId String?
+
+  hostingAccount   HostingAccount? @relation(fields: [hostingAccountId], references: [id], onDelete: SetNull)
+  hostingAccountId String?
+
+  changeRequests ChangeRequest[]
+
+  @@index([clientId, status])
+  @@index([periodYear])
+}
+
+// ─── Hosting & domains ───────────────────────────────────────────────────────
+
+enum HostingPlan {
+  ESSENTIAL
+  BUSINESS
+  COMMERCE
+}
+
+enum HostingStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELLED
+}
+
+enum ServerStatus {
+  PROVISIONING
+  OPERATIONAL
+  DEGRADED
+  DOWN
+  MAINTENANCE
+}
+
+model HostingAccount {
+  id           String        @id @default(cuid())
+  reference    String        @unique
+  plan         HostingPlan   @default(ESSENTIAL)
+  status       HostingStatus @default(PENDING)
+  serverStatus ServerStatus  @default(PROVISIONING)
+  serverRegion String        @default("lon1")
+  annualPence  Int
+  startedAt    DateTime?
+  renewsAt     DateTime?
+  autoRenew    Boolean       @default(true)
+  cancelledAt  DateTime?
+  cancellationReason String?
+  lastCheckedAt DateTime?
+  uptimePercent Float?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  projectId String? @unique
+
+  domains  Domain[]
+  invoices Invoice[]
+
+  @@index([status])
+  @@index([renewsAt])
+}
+
+enum DomainStatus {
+  AWAITING_PURCHASE // client hasn't bought it yet
+  AWAITING_DNS // bought, nameservers not pointed
+  PROPAGATING
+  CONNECTED
+  ERROR
+}
+
+enum SslStatus {
+  NONE
+  PENDING
+  ISSUED
+  EXPIRING
+  ERROR
+}
+
+/// Domains are always owned by the client — we only connect them.
+model Domain {
+  id         String       @id @default(cuid())
+  name       String
+  registrar  String?
+  status     DomainStatus @default(AWAITING_PURCHASE)
+  sslStatus  SslStatus    @default(NONE)
+  connectedAt DateTime?
+  expiresAt  DateTime?
+  notes      String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  hostingAccount   HostingAccount? @relation(fields: [hostingAccountId], references: [id], onDelete: SetNull)
+  hostingAccountId String?
+
+  @@index([clientId])
+  @@unique([name, clientId])
+}
+
+// ─── Maintenance & change control ────────────────────────────────────────────
+
+enum ChangeTier {
+  /// Included free for every hosting client — text edits, image swaps, bug fixes.
+  MINOR_INCLUDED
+  /// Quoted, approved, then invoiced externally.
+  MAJOR_BILLABLE
+}
+
+enum ChangeStatus {
+  REQUESTED
+  QUOTED
+  APPROVED
+  SCHEDULED
+  IN_PROGRESS
+  BLOCKED
+  COMPLETED
+  DECLINED
+}
+
+/// Admin-defined catalogue of billable work types with standard pricing.
+model ChangeType {
+  id            String  @id @default(cuid())
+  name          String  @unique
+  description   String?
+  category      String  @default("Development")
+  tier          ChangeTier @default(MAJOR_BILLABLE)
+  pricePence    Int
+  estimatedHours Float
+  active        Boolean @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  requests ChangeRequest[]
+}
+
+model ChangeRequest {
+  id          String       @id @default(cuid())
+  reference   String       @unique
+  title       String
+  description String       @db.Text
+  tier        ChangeTier   @default(MINOR_INCLUDED)
+  status      ChangeStatus @default(REQUESTED)
+  quotedPence Int?
+  hoursSpent  Float?
+  billable    Boolean      @default(false)
+  requestedAt DateTime     @default(now())
+  completedAt DateTime?
+  periodYear  Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  projectId String?
+
+  changeType   ChangeType? @relation(fields: [changeTypeId], references: [id], onDelete: SetNull)
+  changeTypeId String?
+
+  invoice   Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  invoiceId String?
+
+  @@index([clientId, status])
+  @@index([periodYear])
+}
+
+// ─── Year-end reporting ──────────────────────────────────────────────────────
+
+model AnnualReport {
+  id                  String   @id @default(cuid())
+  year                Int
+  hostingPence        Int      @default(0)
+  maintenancePence    Int      @default(0)
+  changesPence        Int      @default(0)
+  projectPence        Int      @default(0)
+  totalPence          Int      @default(0)
+  outstandingPence    Int      @default(0)
+  suggestedRenewalPence Int    @default(0)
+  minorChangesCount   Int      @default(0)
+  majorChangesCount   Int      @default(0)
+  notes               String?  @db.Text
+  generatedAt         DateTime @default(now())
+
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String
+
+  @@unique([clientId, year])
+  @@index([year])
+}
+
+// ─── Operational logs ────────────────────────────────────────────────────────
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  actorRole Role?
+  actorName String?
+  action    String
+  summary   String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  clientId String?
+
+  @@index([clientId, createdAt])
+  @@index([createdAt])
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  to        String
+  template  String
+  subject   String
+  status    String // queued | sent | failed | logged
+  error     String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Small key/value store for studio-configurable settings.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
