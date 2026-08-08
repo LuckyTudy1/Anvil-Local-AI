@@ -44,6 +44,19 @@ export const BRAND = {
 /** The name to use in legal footers — falls back to the trading name. */
 export const displayLegalName = () => BRAND.legalName || BRAND.name;
 
+/**
+ * The canonical site URL, used for `metadataBase`, structured data, and
+ * absolute links in emails.
+ *
+ * Deliberately `||`, not `??` — Vercel (and most hosts) writes an *empty
+ * string* into `process.env` for a variable left blank in the dashboard, not
+ * `undefined`. `??` only falls back on `null`/`undefined`, so `"" ?? fallback`
+ * evaluates to `""`, and `new URL("")` throws `Invalid URL` — which broke the
+ * production build the first time this shipped. `||` treats blank and unset
+ * the same way, which is what every caller actually wants.
+ */
+export const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL || `https://${BRAND.domain}`;
+
 /** Mark geometry on a 64×64 artboard. */
 export const MARK = {
   viewBox: "0 0 64 64",

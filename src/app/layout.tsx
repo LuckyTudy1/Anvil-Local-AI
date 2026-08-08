@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Fraunces, Instrument_Sans, JetBrains_Mono } from "next/font/google";
 
 import { ThemeScript } from "@/components/site/theme";
-import { BRAND, displayLegalName } from "@/lib/brand";
+import { BRAND, displayLegalName, siteUrl } from "@/lib/brand";
 
 import "./globals.css";
 
@@ -34,10 +34,8 @@ const jetbrains = JetBrains_Mono({
   weight: ["400", "500"],
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://halden.co.uk";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(siteUrl()),
   title: {
     default: `${BRAND.name} — ${BRAND.descriptor}`,
     template: `%s · ${BRAND.name}`,
@@ -56,7 +54,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_GB",
-    url: siteUrl,
+    url: siteUrl(),
     siteName: BRAND.name,
     title: `${BRAND.name} — ${BRAND.tagline}`,
     description:

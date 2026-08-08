@@ -18,7 +18,7 @@ const RESEND_ENDPOINT = "https://api.resend.com/emails";
 export type SendResult = { ok: boolean; status: "sent" | "logged" | "failed"; error?: string };
 
 function fromAddress() {
-  return process.env.EMAIL_FROM ?? `${BRAND.name} <${BRAND.email}>`;
+  return process.env.EMAIL_FROM || `${BRAND.name} <${BRAND.email}>`;
 }
 
 async function record(to: string, email: BuiltEmail, status: string, error?: string) {
@@ -97,5 +97,5 @@ export function sendEmailInBackground(to: string, email: BuiltEmail) {
 }
 
 export function studioEmailAddress() {
-  return process.env.STUDIO_EMAIL ?? BRAND.email;
+  return process.env.STUDIO_EMAIL || BRAND.email;
 }

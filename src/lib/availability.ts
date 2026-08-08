@@ -12,7 +12,7 @@ import type { AppointmentType } from "@prisma/client";
  * presentation concern.
  */
 
-export const STUDIO_TIMEZONE = process.env.STUDIO_TIMEZONE ?? "Europe/London";
+export const STUDIO_TIMEZONE = process.env.STUDIO_TIMEZONE || "Europe/London";
 
 /** Minutes of client-facing call time per appointment stage. */
 export const APPOINTMENT_DURATIONS: Record<AppointmentType, number> = {

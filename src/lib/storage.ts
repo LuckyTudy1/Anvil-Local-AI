@@ -42,7 +42,7 @@ export const ACCEPTED_UPLOAD_TYPES = [
 ];
 
 export function maxUploadBytes() {
-  return Number(process.env.MAX_UPLOAD_MB ?? 25) * 1024 * 1024;
+  return Number(process.env.MAX_UPLOAD_MB || 25) * 1024 * 1024;
 }
 
 export type StoredFile = {
@@ -126,7 +126,7 @@ export function isUploadStorageAvailable() {
 
 export function validateUpload(file: { size: number; type: string; name: string }) {
   if (file.size > maxUploadBytes()) {
-    return { ok: false as const, reason: `Files must be under ${process.env.MAX_UPLOAD_MB ?? 25}MB.` };
+    return { ok: false as const, reason: `Files must be under ${process.env.MAX_UPLOAD_MB || 25}MB.` };
   }
   if (file.size === 0) {
     return { ok: false as const, reason: "That file appears to be empty." };

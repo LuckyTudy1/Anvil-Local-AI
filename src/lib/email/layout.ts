@@ -1,4 +1,4 @@
-import { BRAND, BRAND_COLOURS, displayLegalName } from "@/lib/brand";
+import { BRAND, BRAND_COLOURS, displayLegalName, siteUrl } from "@/lib/brand";
 
 /**
  * Email chrome.
@@ -105,7 +105,7 @@ export function renderEmail(options: LayoutOptions) {
     footerNote,
   } = options;
 
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? `https://${BRAND.domain}`;
+  const site = siteUrl();
 
   return `<!doctype html>
 <html lang="en">

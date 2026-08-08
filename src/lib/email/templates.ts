@@ -1,4 +1,4 @@
-import { BRAND } from "@/lib/brand";
+import { BRAND, siteUrl } from "@/lib/brand";
 import { renderEmail, renderPlainText, type LayoutOptions } from "@/lib/email/layout";
 import { HOSTING_PLAN_BY_KEY } from "@/lib/pricing";
 import { formatDateLong, formatMoney, formatTime, humanise } from "@/lib/utils";
@@ -15,7 +15,7 @@ function build(template: string, subject: string, options: LayoutOptions): Built
   };
 }
 
-const site = () => process.env.NEXT_PUBLIC_SITE_URL ?? `https://${BRAND.domain}`;
+const site = siteUrl;
 
 const APPOINTMENT_LABEL: Record<AppointmentType, string> = {
   DISCOVERY: "Discovery call",

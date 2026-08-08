@@ -22,7 +22,7 @@ const scopes = [GOOGLE_SCOPES.calendar];
 type GoogleEvent = { id: string; htmlLink?: string; hangoutLink?: string };
 
 function calendarId() {
-  return encodeURIComponent(process.env.GOOGLE_CALENDAR_ID ?? "primary");
+  return encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || "primary");
 }
 
 const APPOINTMENT_LABEL: Record<Appointment["type"], string> = {
@@ -175,7 +175,7 @@ export async function fetchBusyIntervals(from: Date, to: Date) {
       body: JSON.stringify({
         timeMin: from.toISOString(),
         timeMax: to.toISOString(),
-        items: [{ id: process.env.GOOGLE_CALENDAR_ID ?? "primary" }],
+        items: [{ id: process.env.GOOGLE_CALENDAR_ID || "primary" }],
       }),
     },
   );
