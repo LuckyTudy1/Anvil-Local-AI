@@ -12,6 +12,19 @@ very hard to impress, but her questions are real, and you get an honest scorecar
 > This lives in the `karen/` folder of the repo (the repo root is a different project).
 > Everything below is run from inside `karen/`.
 
+## Run it in GitHub (no PowerShell needed): Codespaces
+
+1. **Add your key as a secret first.** On GitHub: your profile picture → **Settings** → **Codespaces** → **New secret**.
+   Name: `ANTHROPIC_API_KEY`, value: your key, **Repository access:** this repo (`websitebusiness`).
+2. Open <https://codespaces.new/LuckyTudy1/websitebusiness/tree/claude/vibrant-curie-01acxx> and click **Create codespace**
+   (or, on the repo page: **Code** → **Codespaces** → **Create codespace on** this branch).
+3. Wait for it to install and start (about a minute). A browser tab for the app opens by itself; if not, open the
+   **Ports** tab at the bottom and click the link on port **5173** ("Karen (open this)").
+
+If you skipped step 1, the setup screen shows a red "no API key" banner. Either add the secret and **Rebuild** the codespace,
+or in the Explorer copy `karen/.env.example` to `karen/.env`, paste your key into it, and run `npm run dev` again in the terminal.
+Voice input works there too (allow the mic when Chrome/Edge asks). Stop the codespace when you're done: the free tier is limited.
+
 ## Setup (Windows PowerShell)
 
 You need **Node.js 20 or newer**. Check with `node -v`.

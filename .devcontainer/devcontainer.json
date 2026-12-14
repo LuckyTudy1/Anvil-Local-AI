@@ -1,0 +1,14 @@
+{
+  "name": "Karen Interviews You",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "cd karen && npm install",
+  "postAttachCommand": "cd karen && npm run dev",
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "Karen (open this)", "onAutoForward": "openBrowser" },
+    "8787": { "label": "Karen API", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "codespaces": { "openFiles": ["karen/README.md"] }
+  }
+}
