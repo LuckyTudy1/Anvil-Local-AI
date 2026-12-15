@@ -1,0 +1,127 @@
+# Configuration reference
+
+Anvil reads TOML configuration from two places and merges them:
+
+| File                           | Scope                                                                                     |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `~/.anvil/config.toml`         | Global: your machine, your providers, your defaults. Set `ANVIL_HOME` to move `~/.anvil`. |
+| `<project>/.anvil/config.toml` | Per project. It can only **tighten** settings until the project is trusted (see below).   |
+
+Precedence, lowest first: built-in defaults → global file → project file →
+the environment (`ANVIL_PROVIDER`, `ANVIL_MODEL`) → command-line flags
+(`--provider`, `--model`).
+
+Every key is optional. Unknown keys are errors rather than being silently
+ignored, so a typo such as `max_step` is reported with the file and key path.
+
+## `[model]`
+
+```toml
+[model]
+provider = "ollama"            # a key under [providers]; unset = auto-detect
+name = "qwen2.5-coder:14b"     # as the provider names it; unset = auto-detect / ask
+```
+
+## `[providers.<id>]`
+
+These are built in and can be overridden:
+
+```toml
+[providers.ollama]
+type = "ollama"
+base_url = "http://127.0.0.1:11434"
+
+[providers.lmstudio]
+type = "openai-compatible"
+base_url = "http://127.0.0.1:1234/v1"
+
+[providers.llamacpp]
+type = "openai-compatible"
+base_url = "http://127.0.0.1:8080/v1"
+```
+
+To add a vLLM server or any other OpenAI-compatible server:
+
+```toml
+[providers.vllm]
+type = "openai-compatible"
+base_url = "http://gpu-box.local:8000/v1"
+api_key_env = "VLLM_API_KEY"   # name of an env var; never put the key itself here
+headers = { "X-Team" = "tools" }
+```
+
+Only providers whose `base_url` points at this machine are probed during
+auto-detection.
+
+## `[profiles."<model or glob>"]`
+
+These override how a model is driven. The key is an exact model name or a glob
+(`"qwen2.5-coder:*"`). When several entries match, the more specific one wins.
+
+| Key                 | Values                                        | Meaning                                                                                          |
+| ------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `context_window`    | integer ≥ 1024                                | Context requested from the server (Ollama `num_ctx`). Larger contexts cost RAM for the KV cache. |
+| `max_output_tokens` | integer                                       | Cap on tokens per reply.                                                                         |
+| `temperature`       | 0–2                                           | Sampling temperature.                                                                            |
+| `tool_mode`         | `"text"`, `"native"`                          | Use Anvil's text tool protocol or the server's native tool calling.                              |
+| `edit_format`       | `"search_replace"`, `"whole_file"`, `"udiff"` | Preferred edit tool.                                                                             |
+| `tier`              | `"small"`, `"medium"`, `"large"`              | Controls how many tools are offered and how verbose the prompts are.                             |
+| `reasoning`         | `"none"`, `"think-tags"`, `"native"`          | How the model exposes its reasoning.                                                             |
+
+Run `anvil doctor` to see the profile that applies to your configured model.
+
+## `[agent]`
+
+| Key                   | Default  | Meaning                                                                                |
+| --------------------- | -------- | -------------------------------------------------------------------------------------- |
+| `max_steps`           | 40       | Model calls per task before Anvil stops and asks.                                      |
+| `max_verify_attempts` | 3        | Build/test fix attempts before giving up.                                              |
+| `reviewer`            | `"auto"` | Reviewer pass before finishing: `auto` (multi-file or large diffs), `always`, `never`. |
+| `multi_agent`         | `"auto"` | Delegate to specialist agents: `auto`, `on`, `off`.                                    |
+
+## `[permissions]`
+
+```toml
+[permissions.tools]
+run_command = "ask"     # allow | ask | deny, per tool
+write_file = "allow"
+
+[permissions.shell]
+allow = ["npm run build", "pnpm lint"]   # command prefixes that never need approval
+deny = ["git push", "npm publish"]       # command prefixes that are always refused
+```
+
+Some shell commands are always refused, whatever the config says: `rm -rf /`,
+`mkfs`, fork bombs, `curl … | sh` and similar.
+
+## `[tools]`
+
+| Key               | Default | Meaning                                  |
+| ----------------- | ------- | ---------------------------------------- |
+| `web_fetch`       | `false` | Allow the agent to fetch web pages.      |
+| `command_timeout` | 120     | Seconds before `run_command` is stopped. |
+
+## `[checkpoints]`, `[ui]`
+
+```toml
+[checkpoints]
+enabled = true          # shadow-git snapshots before each writing turn; powers /undo
+
+[ui]
+show_reasoning = true   # show <think> output, dimmed
+```
+
+## Project trust
+
+A repository can contain `.anvil/config.toml`. Until you run `anvil trust` in
+that project, Anvil **ignores** the parts of that file that would loosen
+security, and prints a warning:
+
+- any `[providers.*]` entry. A project could otherwise send your code to a
+  server it chose;
+- any `permissions.tools` entry set to `allow`;
+- `permissions.shell.allow`;
+- `tools.web_fetch = true`.
+
+Everything else, including stricter permissions, applies immediately.
+`anvil trust` records the project's real path in `~/.anvil/trusted.json`.
