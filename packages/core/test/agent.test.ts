@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
@@ -124,7 +124,7 @@ async function harness(
       ? {
           checkpoints: new CheckpointStore(
             sandbox.root,
-            join(root, '..', `${root.split('/').pop()}-shadow`),
+            join(root, '..', `${basename(root)}-shadow`),
           ),
         }
       : {}),
@@ -212,7 +212,7 @@ describe('Agent loop', () => {
     expect(agent.turnCheckpoints).toHaveLength(1);
 
     // The checkpoint restores the state from before the turn.
-    const store = new CheckpointStore(root, join(root, '..', `${root.split('/').pop()}-shadow`));
+    const store = new CheckpointStore(root, join(root, '..', `${basename(root)}-shadow`));
     await store.restore(agent.turnCheckpoints[0]!.checkpoint.id);
     expect(await readFile(join(root, 'a.txt'), 'utf8')).toBe('original');
     await expect(readFile(join(root, 'b.txt'), 'utf8')).rejects.toThrow();

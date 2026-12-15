@@ -275,7 +275,9 @@ describe('git', () => {
     const { ctx } = await project({});
     const prepared = await gitTool.prepare({ action: 'commit', message: "it's done" }, ctx);
     expect(isToolAction(prepared) && prepared.preview.command).toBe(
-      `git add -A && git commit -m 'it'\\''s done'`,
+      process.platform === 'win32'
+        ? `git add -A && git commit -m "it's done"`
+        : `git add -A && git commit -m 'it'\\''s done'`,
     );
   });
 });
