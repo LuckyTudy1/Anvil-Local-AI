@@ -1,0 +1,14 @@
+{
+  "name": "@anvil/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Anvil evaluation harness and task suite",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anvil/core": "workspace:*"
+  }
+}

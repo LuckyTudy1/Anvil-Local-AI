@@ -1,0 +1,35 @@
+{
+  "name": "anvil-monorepo",
+  "private": true,
+  "type": "module",
+  "description": "Anvil: a local-first autonomous coding agent for the terminal",
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "anvil": "tsx packages/cli/src/bin.ts",
+    "build": "pnpm --filter @anvil/cli build",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "gen:prompts": "node packages/agents/scripts/gen-prompts.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

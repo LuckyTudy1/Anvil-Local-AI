@@ -1,0 +1,14 @@
+{
+  "name": "@anvil/index",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Anvil code index: tree-sitter symbols and ranked repo map",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anvil/core": "workspace:*"
+  }
+}

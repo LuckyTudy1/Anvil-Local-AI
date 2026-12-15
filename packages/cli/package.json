@@ -1,0 +1,25 @@
+{
+  "name": "@anvil/cli",
+  "version": "0.1.0-dev",
+  "private": true,
+  "type": "module",
+  "description": "Anvil command-line interface and terminal UI",
+  "license": "Apache-2.0",
+  "bin": {
+    "anvil": "./dist/anvil.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "@anvil/core": "workspace:*",
+    "@anvil/agents": "workspace:*",
+    "@anvil/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
