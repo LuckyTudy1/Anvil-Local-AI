@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { defineTool, toolError } from '@anvil/core';
 import { z } from 'zod';
+import { removedDefinitions } from './edit/definitions.js';
 import { findMatch } from './edit/match.js';
 import { diffStat, fileDiff } from './util/diff.js';
 import { resolvePath } from './util/paths.js';
@@ -78,6 +79,11 @@ export const editFileTool = defineTool({
     const diff = fileDiff(rel, content, updated);
     const note =
       match.strategy === 'exact' ? '' : ` (matched ignoring ${match.strategy.replace(/-/g, ' ')})`;
+    const removed = removedDefinitions(content.slice(match.start, match.end), match.replacement);
+    const removedNote =
+      removed.length > 0
+        ? ` Note: this edit deleted ${removed.join(', ')}. If you meant to keep ${removed.length === 1 ? 'it' : 'them'}, add ${removed.length === 1 ? 'it' : 'them'} back now.`
+        : '';
 
     return {
       preview: { title: `Edit ${rel}`, diffs: [diff], reason: 'changes a file' },
@@ -86,8 +92,8 @@ export const editFileTool = defineTool({
         await writeFileAtomic(abs, fromLf(updated, eol));
         ctx.session.filesRead.add(rel);
         return {
-          content: `Edited ${rel}${note}: ${diffStat(diff)}.`,
-          summary: diffStat(diff),
+          content: `Edited ${rel}${note}: ${diffStat(diff)}.${removedNote}`,
+          summary: `${diffStat(diff)}${removed.length > 0 ? `, deleted ${removed.join(', ')}` : ''}`,
           diffs: [diff],
         };
       },

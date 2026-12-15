@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { findMatch, reindent, similarity } from '../src/edit/match.js';
+import { definedNames, removedDefinitions } from '../src/edit/definitions.js';
 
 function apply(content: string, search: string, replace: string): string {
   const outcome = findMatch(content, search, replace);
@@ -112,5 +113,35 @@ describe('helpers', () => {
   it('similarity is 1 for equal text and low for unrelated text', () => {
     expect(similarity('return 2;', 'return 2;')).toBe(1);
     expect(similarity('return 2;', 'import os')).toBeLessThan(0.3);
+  });
+});
+
+describe('removedDefinitions', () => {
+  it('finds definitions the replacement dropped', () => {
+    const search = 'export function median(values) {\n  return 1;\n}\n';
+    expect(removedDefinitions(search, 'export function mode(values) {\n  return 2;\n}\n')).toEqual([
+      'median',
+    ]);
+    expect(removedDefinitions(search, `${search}\nexport function mode() {}\n`)).toEqual([]);
+  });
+
+  it('covers common languages and ignores names still referenced', () => {
+    expect(definedNames('def load(path):\nclass Store:\nasync def run():')).toEqual([
+      'load',
+      'Store',
+      'run',
+    ]);
+    expect(definedNames('pub fn parse() {}\nfunc (s *S) Serve() {}\nstruct Point {')).toEqual([
+      'parse',
+      'Serve',
+      'Point',
+    ]);
+    expect(
+      definedNames('export const $state = 1;\ninterface Props {}\n  const local = 2;'),
+    ).toEqual(['$state', 'Props']);
+    expect(removedDefinitions('def old():\n  pass', 'def new():\n  return old_value')).toEqual([
+      'old',
+    ]);
+    expect(removedDefinitions('def old():\n  pass', 'def new():\n  return old()')).toEqual([]);
   });
 });

@@ -292,3 +292,26 @@ describe('ask_user', () => {
     );
   });
 });
+
+describe('edit_file deleted-definition warning', () => {
+  it('tells the model when an edit deleted a function', async () => {
+    const { ctx } = await project({
+      'stats.js':
+        'export function mean(v) {\n  return 0;\n}\n\nexport function median(v) {\n  return 1;\n}\n',
+    });
+    ctx.session.filesRead.add('stats.js');
+    const result = await call(
+      editFileTool,
+      {
+        path: 'stats.js',
+        search: 'export function median(v) {\n  return 1;\n}',
+        replace: 'export function mode(v) {\n  return 2;\n}',
+      },
+      ctx,
+    );
+    expect(result.content).toMatch(
+      /Note: this edit deleted median\. If you meant to keep it, add it back now\./,
+    );
+    expect(result.summary).toBe('+2 -2, deleted median');
+  });
+});
