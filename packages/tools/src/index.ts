@@ -40,6 +40,25 @@ export {
   type MatchOutcome,
 } from './edit/match.js';
 export { runShell, type CommandResult } from './run_command.js';
+export {
+  HttpTransport,
+  McpClient,
+  McpError,
+  StdioTransport,
+  MCP_PROTOCOL_VERSION,
+  type JsonRpcMessage,
+  type McpCallResult,
+  type McpToolInfo,
+  type McpTransport,
+} from './mcp/client.js';
+export {
+  expandEnv,
+  McpManager,
+  mcpResultText,
+  mcpTool,
+  mcpToolName,
+  type McpServerStatus,
+} from './mcp/manager.js';
 export { fileDiff, diffStat } from './util/diff.js';
 export { truncateMiddle, findElision } from './util/text.js';
 export { walk, ALWAYS_SKIP, type WalkEntry } from './util/walk.js';

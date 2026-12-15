@@ -269,5 +269,6 @@ async function runAgentWith(
     });
   } finally {
     recorder?.save(session.agent);
+    await session.close();
   }
 }

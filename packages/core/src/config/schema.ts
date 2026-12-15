@@ -36,6 +36,25 @@ export const ProfileOverride = z.strictObject({
 });
 export type ProfileOverride = z.infer<typeof ProfileOverride>;
 
+/** An MCP server: a local command speaking stdio, or a remote URL (Streamable HTTP). */
+export const McpServer = z
+  .strictObject({
+    command: z.string().min(1).optional(),
+    args: z.array(z.string()).default([]),
+    /** Extra environment for the command; ${NAME} is expanded from Anvil's environment. */
+    env: z.record(z.string(), z.string()).optional(),
+    url: z.url().optional(),
+    /** HTTP headers for a remote server; ${NAME} is expanded, so tokens stay out of the file. */
+    headers: z.record(z.string(), z.string()).optional(),
+    enabled: z.boolean().default(true),
+    /** Seconds to wait for one call. */
+    timeout: z.int().min(1).max(3600).default(60),
+  })
+  .refine((server) => (server.command === undefined) !== (server.url === undefined), {
+    error: 'set either command (a local server) or url (a remote one)',
+  });
+export type McpServerConfig = z.infer<typeof McpServer>;
+
 export const DEFAULT_PROVIDERS: Record<string, ProviderConfig> = {
   ollama: { type: 'ollama', base_url: 'http://127.0.0.1:11434' },
   lmstudio: { type: 'openai-compatible', base_url: 'http://127.0.0.1:1234/v1' },
@@ -116,6 +135,18 @@ export const ConfigSchema = z.strictObject({
       timeout: z.int().min(1).max(7200).default(600),
     })
     .prefault({}),
+  mcp: z
+    .strictObject({
+      servers: z
+        .record(
+          z.string().regex(/^[A-Za-z0-9_-]{1,32}$/, 'use letters, digits, - and _'),
+          McpServer,
+        )
+        .prefault({}),
+    })
+    .prefault({}),
+  /** JavaScript modules that add tools (see docs/plugins.md). */
+  plugins: z.array(z.string().min(1)).default([]),
   repo_map: z
     .strictObject({
       /** Put a ranked map of the project's code in the system prompt. */

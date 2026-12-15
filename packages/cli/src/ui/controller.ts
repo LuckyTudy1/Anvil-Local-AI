@@ -78,6 +78,7 @@ export const COMMANDS: Array<[string, string]> = [
   ['/map', 'rebuild and show the repo map in the system prompt'],
   ['/todos', "show the model's task list"],
   ['/skills', 'list the skills the model can load'],
+  ['/mcp', 'list MCP servers and their tools'],
   ['/model', 'show the model and its profile'],
   ['/verbose', 'toggle full tool output (also Ctrl+O)'],
   ['/exit', 'quit (also Ctrl+D, or Ctrl+C twice)'],
@@ -364,6 +365,21 @@ export class UiController {
         this.setMode('act');
         if (carryOut) this.turnPromise = this.runTurn(CARRY_OUT_PLAN, '/act');
         else this.notice('info', 'Anvil can make changes again.');
+        return true;
+      }
+      case '/mcp': {
+        const mcp = this.session.mcp;
+        this.notice(
+          'info',
+          mcp.status.length === 0
+            ? 'No MCP servers. Add one under [mcp.servers.<name>] in ~/.anvil/config.toml (see docs/configuration.md).'
+            : mcp.status
+                .map(
+                  (s, i) =>
+                    `${mcp.describe()[i]}${s.ok && s.tools.length > 0 ? `\n  ${s.tools.join(', ')}` : ''}`,
+                )
+                .join('\n'),
+        );
         return true;
       }
       case '/skills': {

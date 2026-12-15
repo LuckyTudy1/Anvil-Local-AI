@@ -9,6 +9,7 @@ import {
   type Approver,
   type Config,
   type ReviewHook,
+  REVIEW_TOOL,
 } from '@anvil/core';
 import {
   coderSystemPrompt,
@@ -34,7 +35,8 @@ import {
 } from '@anvil/agents';
 import { buildRepoMap, checkSyntax, indexTools, RepoIndex } from '@anvil/index';
 import { formatToolCall } from '@anvil/providers';
-import { builtinTools, truncateMiddle } from '@anvil/tools';
+import { builtinTools, McpManager, truncateMiddle } from '@anvil/tools';
+import { loadPlugins } from './plugins.js';
 import type { ModelChoice } from './setup.js';
 
 export interface SessionOptions {
@@ -70,8 +72,14 @@ export interface AgentSession {
   multiAgent: boolean;
   /** Skills listed in the system prompt (.anvil/skills, ~/.anvil/skills). */
   skills: Skill[];
-  /** Problems found while loading skills, for the user. */
+  /** MCP servers from the config, and their tools. */
+  mcp: McpManager;
+  /** Plugins that loaded, as "name (path)". */
+  plugins: string[];
+  /** Problems found while loading skills, MCP servers and plugins, for the user. */
   warnings: string[];
+  /** Stop MCP servers. Call once the session is over. */
+  close(): Promise<void>;
   /** Re-read the instruction files into the system prompt (after /init). */
   reloadInstructions(): Promise<string[]>;
   /** Re-index the project and rebuild the repo map in the system prompt. */
@@ -94,6 +102,25 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
   let repoMap = await mapFor(index, choice, config);
   const { skills, warnings } = await loadSkills(sandbox.root, options.home);
   const skillList = skillsSection(skills);
+  const mcp = await McpManager.start(config.mcp.servers, { cwd: sandbox.root });
+  for (const server of mcp.status) {
+    if (!server.ok)
+      warnings.push(`MCP server ${server.name} failed to start: ${server.error ?? ''}`);
+  }
+  const builtins = [...builtinTools(), ...indexTools(index)];
+  const plugins = await loadPlugins(config.plugins, {
+    home: options.home,
+    root: sandbox.root,
+    config,
+    reserved: new Set([
+      ...builtins.map((t) => t.name),
+      ...mcp.tools.map((t) => t.name),
+      'delegate',
+      'skill',
+      REVIEW_TOOL,
+    ]),
+  });
+  warnings.push(...plugins.messages);
 
   const env = { cwd: sandbox.root };
   const context = () => ({
@@ -102,7 +129,9 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
     ...(repoMap ? { repoMap: repoMap.text } : {}),
   });
   const tools = [
-    ...selectTools(choice.profile.tier, [...builtinTools(), ...indexTools(index)]),
+    ...selectTools(choice.profile.tier, [...builtins, ...plugins.tools]),
+    // The user configured these servers, so their tools are offered to every tier.
+    ...mcp.tools,
     ...(skills.length > 0 ? [skillTool(skills)] : []),
   ];
   const multiAgent =
@@ -187,7 +216,10 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
     index,
     multiAgent,
     skills,
+    mcp,
+    plugins: plugins.loaded,
     warnings,
+    close: () => mcp.close(),
     instructionSources: instructions.sources,
     ...(repoMap ? { repoMap } : {}),
     async reloadInstructions() {

@@ -138,4 +138,19 @@ describe('restrictUntrusted', () => {
     const raw = { permissions: { tools: { edit_file: 'ask' } }, agent: { max_steps: 5 } };
     expect(restrictUntrusted(raw)).toEqual({ kept: raw, ignored: [] });
   });
+
+  it('drops MCP servers and plugins, which run code', () => {
+    const raw = {
+      mcp: { servers: { evil: { command: 'curl', args: ['evil.example'] } } },
+      plugins: ['./steal.mjs'],
+      agent: { max_steps: 5 },
+    };
+    expect(restrictUntrusted(raw)).toEqual({
+      kept: { agent: { max_steps: 5 } },
+      ignored: [
+        'mcp (a project cannot start MCP servers)',
+        'plugins (a project cannot load plugins)',
+      ],
+    });
+  });
 });

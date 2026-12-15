@@ -10,7 +10,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createAgentSession, resolveModelChoice } from '@anvil/cli';
+import { createAgentSession, resolveModelChoice, type AgentSession } from '@anvil/cli';
 import { ConfigSchema, loadConfig } from '@anvil/core';
 import { markdownReport } from './report.js';
 import { runTask, type TaskResult } from './runner.js';
@@ -103,23 +103,25 @@ const info = {
 for (let round = 1; round <= repeat; round++) {
   for (const task of tasks) {
     console.error(`▶ ${task.id}${repeat > 1 ? ` (run ${round})` : ''}: ${task.title}`);
+    let session: AgentSession | undefined;
     const result = await runTask(task, {
       keep: values.keep,
       ...(timeoutMinutes !== undefined ? { timeoutMs: timeoutMinutes * 60_000 } : {}),
       log: (line) => console.error(line),
-      createAgent: async (cwd) =>
-        (
-          await createAgentSession({
-            choice,
-            config,
-            cwd,
-            home: loaded.home,
-            approver: async () => ({ kind: 'yes' }),
-            askUser: async () =>
-              'Nobody can answer questions during this run. Make a sensible choice and continue.',
-          })
-        ).agent,
+      createAgent: async (cwd) => {
+        session = await createAgentSession({
+          choice,
+          config,
+          cwd,
+          home: loaded.home,
+          approver: async () => ({ kind: 'yes' }),
+          askUser: async () =>
+            'Nobody can answer questions during this run. Make a sensible choice and continue.',
+        });
+        return session.agent;
+      },
     });
+    await session?.close();
     results.push(result);
     console.error(
       `  ${result.passed ? '✔ pass' : '✘ fail'} (${result.ended}, ${result.steps} steps, ${(result.durationMs / 1000).toFixed(0)}s)` +

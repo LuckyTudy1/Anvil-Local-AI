@@ -54,6 +54,12 @@ export async function runTui(
       ? [`Skills: ${session.skills.map((skill) => skill.name).join(', ')}`]
       : []),
     ...(session.multiAgent ? ['Multi-agent: the agent delegates to specialists.'] : []),
+    // Servers that failed are listed with the warnings below.
+    ...session.mcp
+      .describe()
+      .filter((_, i) => session.mcp.status[i]?.ok)
+      .map((line) => `MCP ${line}`),
+    ...(session.plugins.length > 0 ? [`Plugins: ${session.plugins.join(', ')}`] : []),
     ...session.warnings,
     session.checkpoints
       ? 'Changes are checkpointed: /undo reverts the last turn.'
@@ -73,4 +79,5 @@ export async function runTui(
   await instance.waitUntilExit();
   controller.interrupt();
   await controller.idle();
+  await session.close();
 }

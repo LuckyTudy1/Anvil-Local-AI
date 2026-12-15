@@ -128,6 +128,11 @@ export interface Tool<I = unknown> {
   nameAliases?: string[];
   /** Parameters holding code or file content, whose whitespace matters. */
   rawParams?: string[];
+  /**
+   * The JSON Schema shown to the model, when it does not come from `input`:
+   * tools from MCP servers bring their own and validate on the server.
+   */
+  parameters?: Record<string, unknown>;
   prepare(input: I, ctx: ToolContext): Promise<Prepared>;
 }
 
@@ -140,10 +145,13 @@ export function defineTool<I>(tool: Tool<I>): Tool<I> {
 
 /** The provider-facing description of a tool. */
 export function toolSpec(tool: AnyTool): ToolSpec {
-  const schema = z.toJSONSchema(tool.input, { io: 'input', unrepresentable: 'any' }) as Record<
-    string,
-    unknown
-  >;
+  const schema =
+    tool.parameters !== undefined
+      ? { ...tool.parameters }
+      : (z.toJSONSchema(tool.input, { io: 'input', unrepresentable: 'any' }) as Record<
+          string,
+          unknown
+        >);
   delete schema.$schema;
   return {
     name: tool.name,
