@@ -1,5 +1,6 @@
 import {
   Agent,
+  AnvilError,
   CheckpointStore,
   checkpointDirFor,
   PermissionPolicy,
@@ -35,7 +36,7 @@ import {
 } from '@anvil/agents';
 import { buildRepoMap, checkSyntax, indexTools, RepoIndex } from '@anvil/index';
 import { formatToolCall } from '@anvil/providers';
-import { builtinTools, McpManager, truncateMiddle } from '@anvil/tools';
+import { builtinTools, McpManager, prepareContainer, truncateMiddle } from '@anvil/tools';
 import { loadPlugins } from './plugins.js';
 import type { ModelChoice } from './setup.js';
 
@@ -47,6 +48,8 @@ export interface SessionOptions {
   home: string;
   approver: Approver;
   askUser?: (question: string) => Promise<string>;
+  /** Progress lines for slow set-up steps, such as pulling the sandbox image. */
+  progress?: (line: string) => void;
 }
 
 export interface RepoMapInfo {
@@ -93,6 +96,15 @@ const MAP_TIMEOUT_MS = 20_000;
 export async function createAgentSession(options: SessionOptions): Promise<AgentSession> {
   const { choice, config } = options;
   const sandbox = await Sandbox.create(options.cwd);
+  if (config.sandbox.mode === 'docker') {
+    // The user asked for commands to be contained; never fall back to running them here.
+    const check = await prepareContainer(config.sandbox, options.progress);
+    if (!check.ok) {
+      throw new AnvilError(check.message, {
+        hint: 'Commands are set to run in a container (sandbox.mode = "docker"), so the session did not start.',
+      });
+    }
+  }
   const policy = new PermissionPolicy(config.permissions);
   const checkpoints = config.checkpoints.enabled
     ? new CheckpointStore(sandbox.root, checkpointDirFor(options.home, sandbox.root))

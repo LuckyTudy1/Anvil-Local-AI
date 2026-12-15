@@ -28,6 +28,7 @@ export async function runTui(
     home: loaded.home,
     approver: (request) => ref.controller!.approver(request),
     askUser: (question) => ref.controller!.askUser(question),
+    progress: (line) => process.stderr.write(`${line}\n`),
   });
   if (options.resumed) SessionRecorder.resume(session.agent, options.resumed);
   if (options.plan) session.agent.mode = 'plan';
@@ -60,6 +61,11 @@ export async function runTui(
       .filter((_, i) => session.mcp.status[i]?.ok)
       .map((line) => `MCP ${line}`),
     ...(session.plugins.length > 0 ? [`Plugins: ${session.plugins.join(', ')}`] : []),
+    ...(loaded.config.sandbox.mode === 'docker'
+      ? [
+          `Commands run in a ${loaded.config.sandbox.image} container${loaded.config.sandbox.network ? '' : ' with no network'}.`,
+        ]
+      : []),
     ...session.warnings,
     session.checkpoints
       ? 'Changes are checkpointed: /undo reverts the last turn.'

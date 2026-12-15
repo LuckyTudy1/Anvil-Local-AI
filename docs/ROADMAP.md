@@ -27,6 +27,12 @@ Items move here instead of becoming `TODO` comments in shipped code.
   needs them.
 - **Plugin hooks** into the agent loop (D-025), when an eval shows a need.
 - **`reasoning_effort` for OpenAI reasoning models**, gated by profile.
+- **A long-lived sandbox container** (D-027): one container per session with
+  `docker exec`, so packages installed outside the project survive and
+  commands start faster. It needs a reliable way to kill one command's
+  process tree in the container.
+- **Sandboxing MCP servers and plugins.** They run on the host today, and
+  only from configs the user wrote or trusted.
 - **Windows shell classifier:** the classifier understands POSIX shell syntax.
   PowerShell and `cmd.exe` syntax currently fall through to "ask", which is
   safe but noisy.

@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { commandPermissionKey, defineTool, toolError } from '@anvil/core';
 import { z } from 'zod';
 import { truncateMiddle } from '@anvil/core';
+import { COMMAND_ENV, containerFor, containerLaunch, type ContainerTarget } from './container.js';
 
 /** Commands that start servers or watchers. They never exit, so they would just hit the timeout. */
 const LONG_RUNNING: RegExp[] = [
@@ -19,7 +20,13 @@ const LONG_RUNNING: RegExp[] = [
 
 const KEEP_BYTES = 1024 * 1024;
 
-function shellFor(): { file: string; args: (command: string) => string[]; verbatim?: boolean } {
+interface Shell {
+  file: string;
+  args: (command: string) => string[];
+  verbatim?: boolean;
+}
+
+function shellFor(): Shell {
   if (process.platform === 'win32') {
     // As Node's own `shell: true` does: quote the whole command and pass it
     // verbatim. Otherwise Node escapes inner quotes as \" , which cmd.exe
@@ -62,7 +69,10 @@ export interface CommandResult {
   durationMs: number;
 }
 
-/** Run a shell command in `cwd`, streaming output, with a timeout and abort support. */
+/**
+ * Run a shell command in `cwd`, streaming output, with a timeout and abort
+ * support. With `container`, it runs in the Docker sandbox instead.
+ */
 export function runShell(
   command: string,
   options: {
@@ -70,10 +80,14 @@ export function runShell(
     timeoutMs: number;
     signal: AbortSignal;
     onOutput?: (chunk: string) => void;
+    container?: ContainerTarget | undefined;
   },
 ): Promise<CommandResult> {
   const started = performance.now();
-  const shell = shellFor();
+  const launch = options.container
+    ? containerLaunch(options.container, command, options.cwd)
+    : undefined;
+  const shell: Shell = launch ? { file: launch.file, args: () => launch.args } : shellFor();
   return new Promise((resolve) => {
     const child = spawn(shell.file, shell.args(command), {
       cwd: options.cwd,
@@ -81,17 +95,8 @@ export function runShell(
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       windowsVerbatimArguments: shell.verbatim ?? false,
-      env: {
-        ...process.env,
-        // Make tools non-interactive and their output plain.
-        CI: '1',
-        NO_COLOR: '1',
-        FORCE_COLOR: '0',
-        TERM: 'dumb',
-        PAGER: 'cat',
-        GIT_PAGER: 'cat',
-        GIT_TERMINAL_PROMPT: '0',
-      },
+      // Make tools non-interactive and their output plain.
+      env: { ...process.env, ...COMMAND_ENV },
     });
     let head = '';
     let tail = '';
@@ -108,13 +113,17 @@ export function runShell(
 
     let timedOut = false;
     let aborted = false;
+    const stop = () => {
+      launch?.stop();
+      killTree(child.pid);
+    };
     const timer = setTimeout(() => {
       timedOut = true;
-      killTree(child.pid);
+      stop();
     }, options.timeoutMs);
     const onAbort = () => {
       aborted = true;
-      killTree(child.pid);
+      stop();
     };
     options.signal.addEventListener('abort', onAbort, { once: true });
 
@@ -128,6 +137,8 @@ export function runShell(
     };
     child.on('error', (error) => {
       head += `\n${error.message}`;
+      if (launch)
+        head += `\nThe command sandbox needs ${shell.file}. Install Docker, or set sandbox.mode = "off".`;
       finish(127);
     });
     child.on('close', (code) => finish(code));
@@ -160,8 +171,9 @@ export const runCommandTool = defineTool({
       );
     }
     const timeoutMs = (input.timeout_seconds ?? ctx.config.tools.command_timeout) * 1000;
+    const container = containerFor(ctx);
     return {
-      preview: { title: `Run: ${command}`, command },
+      preview: { title: `${container ? 'Run in container' : 'Run'}: ${command}`, command },
       permissionKey: `run_command:${commandPermissionKey(command)}`,
       // Commands can change files; checkpoint first so /undo covers them.
       writes: true,
@@ -170,6 +182,7 @@ export const runCommandTool = defineTool({
           cwd: ctx.root,
           timeoutMs,
           signal: ctx.signal,
+          container,
           ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}),
         });
         const output = truncateMiddle(result.output.trimEnd(), ctx.resultBudgetChars);

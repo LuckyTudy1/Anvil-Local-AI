@@ -165,6 +165,31 @@ export const ConfigSchema = z.strictObject({
       timeout: z.int().min(1).max(7200).default(600),
     })
     .prefault({}),
+  sandbox: z
+    .strictObject({
+      /**
+       * Where run_command and run_tests run: "off" runs them directly on this
+       * machine; "docker" runs each one in a throwaway container that sees only
+       * the project folder.
+       */
+      mode: z.enum(['off', 'docker']).default('off'),
+      /** Container image. It needs the project's toolchain (node, python, …). */
+      image: z.string().min(1).default('node:22-bookworm'),
+      /** Allow network access from the container. Off by default. */
+      network: z.boolean().default(false),
+      /** Container memory limit, as Docker takes it, e.g. "4g". */
+      memory: z
+        .string()
+        .regex(/^\d+[bkmg]?$/i, 'use a size like 512m or 4g')
+        .optional(),
+      /** CPU limit, e.g. 2 or 1.5. */
+      cpus: z.number().positive().optional(),
+      /** Names of environment variables to pass into the container. None by default. */
+      env: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/)).default([]),
+      /** The container CLI: "docker", or a compatible one such as "podman". */
+      command: z.string().min(1).default('docker'),
+    })
+    .prefault({}),
   mcp: z
     .strictObject({
       servers: z

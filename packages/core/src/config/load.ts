@@ -83,7 +83,8 @@ const STRICTNESS: Record<PermissionLevel, number> = { allow: 0, ask: 1, deny: 2 
 /**
  * Remove settings an untrusted project config is not allowed to make (DESIGN.md
  * §9): anything that loosens permissions, enables network tools, defines or
- * redirects model providers, or runs code (MCP servers, plugins). Returns the kept settings and a list of what was
+ * redirects model providers, runs code (MCP servers, plugins) or changes the
+ * command sandbox. Returns the kept settings and a list of what was
  * dropped, for warnings.
  */
 export function restrictUntrusted(raw: RawObject): { kept: RawObject; ignored: string[] } {
@@ -102,6 +103,11 @@ export function restrictUntrusted(raw: RawObject): { kept: RawObject; ignored: s
   if ('plugins' in kept) {
     delete kept.plugins;
     ignored.push('plugins (a project cannot load plugins)');
+  }
+  // It could turn the sandbox off, open its network or pick the image.
+  if ('sandbox' in kept) {
+    delete kept.sandbox;
+    ignored.push('sandbox (a project cannot change the command sandbox)');
   }
 
   const permissions = kept.permissions;

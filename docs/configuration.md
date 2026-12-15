@@ -171,6 +171,54 @@ Some shell commands are always refused, whatever the config says: `rm -rf /`,
 | `web_fetch`       | `false` | Allow the agent to fetch web pages.      |
 | `command_timeout` | 120     | Seconds before `run_command` is stopped. |
 
+## `[sandbox]`
+
+Runs `run_command`, `run_tests` and the verify step in a container instead
+of directly on your machine. The git tool, checkpoints and the file tools
+still work on the project as before.
+
+```toml
+[sandbox]
+mode = "docker"
+image = "node:22-bookworm"   # needs your project's toolchain
+network = false
+```
+
+| Key       | Default              | Meaning                                                                   |
+| --------- | -------------------- | ------------------------------------------------------------------------- |
+| `mode`    | `"off"`              | `"docker"` runs each command in a throwaway container.                    |
+| `image`   | `"node:22-bookworm"` | The image. Anvil pulls it when a session starts, if it is missing.        |
+| `network` | `false`              | Let commands reach the network (needed for `npm install`, `pip install`). |
+| `memory`  |                      | Memory limit, e.g. `"4g"`.                                                |
+| `cpus`    |                      | CPU limit, e.g. `2`.                                                      |
+| `env`     | `[]`                 | Names of your environment variables to pass in. None are, by default.     |
+| `command` | `"docker"`           | The container CLI. Podman works if it accepts the same `run` flags.       |
+
+In the container:
+
+- each command gets a fresh container (`docker run --rm`). Only files in the
+  project folder carry over from one command to the next; packages installed
+  outside it, such as with `npm install -g`, do not. Expect about a quarter
+  of a second of overhead per command;
+- the project is mounted at its own path (on Windows, at `/workspace`), and
+  the command runs as your user ID, so files it creates belong to you;
+- `.git` and `.anvil` are read-only. A command that could write there could
+  plant a git hook or loosen Anvil's own settings, and that would run on
+  your machine later;
+- there is no network, all Linux capabilities are dropped, and none of your
+  environment variables are visible (`HOME` is `/tmp`);
+- a timeout or Ctrl-C kills the container.
+
+If Docker is not running or the image cannot be pulled, the session does
+not start: Anvil never quietly falls back to running commands on your
+machine. `anvil doctor` checks the setup.
+
+The sandbox keeps commands from touching the rest of your machine. It does
+not make the project's changes safe to run: review them before you run the
+code yourself. Approvals still apply; to let the agent run commands in the
+sandbox without asking, add `run_command = "allow"` and `run_tests =
+"allow"` to `[permissions.tools]` in your own config.
+
 ## `[mcp.servers.<name>]`
 
 Tools from [MCP](extending.md#mcp) servers. The name (letters, digits, `-`,
@@ -218,7 +266,8 @@ security, and prints a warning:
 - any `permissions.tools` entry set to `allow`;
 - `permissions.shell.allow`;
 - `tools.web_fetch = true`;
-- `[mcp]` and `plugins`, which would start programs or load code.
+- `[mcp]` and `plugins`, which would start programs or load code;
+- `[sandbox]`, which could turn the command sandbox off or open its network.
 
 Everything else, including stricter permissions, applies immediately.
 `anvil trust` records the project's real path in `~/.anvil/trusted.json`.

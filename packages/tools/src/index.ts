@@ -41,6 +41,15 @@ export {
 } from './edit/match.js';
 export { runShell, type CommandResult } from './run_command.js';
 export {
+  containerFor,
+  containerPath,
+  dockerRunArgs,
+  prepareContainer,
+  type ContainerCheck,
+  type ContainerSettings,
+  type ContainerTarget,
+} from './container.js';
+export {
   HttpTransport,
   McpClient,
   McpError,

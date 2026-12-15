@@ -250,6 +250,7 @@ async function runAgentWith(
     home: loaded.home,
     approver: plainApprover(args.yes, (line) => err(line)),
     askUser: () => Promise.resolve(NO_USER_ANSWER),
+    progress: info,
   });
   for (const warning of session.warnings) err(fmt.errYellow(warning));
   if (resumed) SessionRecorder.resume(session.agent, resumed);
@@ -259,7 +260,7 @@ async function runAgentWith(
       ? new SessionRecorder(store, session.sandbox.root, choice.model, resumed)
       : undefined;
   info(
-    `${choice.model} via ${choice.providerId}${args.yes ? ' · auto-approving actions' : ''}${resumed ? ` · continuing "${resumed.title}"` : ''}`,
+    `${choice.model} via ${choice.providerId}${args.yes ? ' · auto-approving actions' : ''}${loaded.config.sandbox.mode === 'docker' ? ` · commands in ${loaded.config.sandbox.image}` : ''}${resumed ? ` · continuing "${resumed.title}"` : ''}`,
   );
   try {
     return await runAgentPlain(session, task, {

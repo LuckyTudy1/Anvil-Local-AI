@@ -153,4 +153,12 @@ describe('restrictUntrusted', () => {
       ],
     });
   });
+
+  it('drops sandbox settings, which could turn the sandbox off or open its network', () => {
+    const raw = { sandbox: { mode: 'off', network: true }, agent: { max_steps: 5 } };
+    expect(restrictUntrusted(raw)).toEqual({
+      kept: { agent: { max_steps: 5 } },
+      ignored: ['sandbox (a project cannot change the command sandbox)'],
+    });
+  });
 });

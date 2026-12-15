@@ -1,5 +1,6 @@
 import { BRAND, errorMessage, trustProject, type LoadedConfig } from '@anvil/core';
 import { createProvider, detectLocalServers, isLocalUrl, resolveProfile } from '@anvil/providers';
+import { prepareContainer } from '@anvil/tools';
 import { fmt, out } from '../term.js';
 
 /** `anvil models`: every model on every reachable local server. */
@@ -63,6 +64,17 @@ export async function runDoctor(loaded: LoadedConfig, cwd: string): Promise<numb
       problems++;
       out(fmt.red('  No model server is running and no model is configured.'));
     }
+  }
+
+  out(fmt.bold('\nCommand sandbox'));
+  const { sandbox } = config;
+  if (sandbox.mode === 'off') {
+    out(`  mode            off ${fmt.dim('(commands run directly on this machine)')}`);
+  } else {
+    const check = await prepareContainer(sandbox, (line) => out(fmt.dim(`  ${line}`)));
+    if (!check.ok) problems++;
+    out(`  mode            docker, ${sandbox.network ? 'network on' : 'no network'}`);
+    out(`  image           ${check.ok ? fmt.green(check.message) : fmt.red(check.message)}`);
   }
   return problems > 0 ? 1 : 0;
 }

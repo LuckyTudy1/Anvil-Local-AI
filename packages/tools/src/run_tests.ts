@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, toolError } from '@anvil/core';
 import { z } from 'zod';
+import { containerFor } from './container.js';
 import { runShell } from './run_command.js';
 import { truncateMiddle } from './util/text.js';
 
@@ -144,6 +145,7 @@ export const runTestsTool = defineTool({
           cwd: ctx.root,
           timeoutMs,
           signal: ctx.signal,
+          container: containerFor(ctx),
           ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}),
         });
         const seconds = (result.durationMs / 1000).toFixed(1);

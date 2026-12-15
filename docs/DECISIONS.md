@@ -411,3 +411,43 @@ needed. A local server has no rate limits and no prompt-cache pricing. The
   have to reimplement retries, error types and the beta request shapes.
 - An OpenAI-compatible endpoint for Claude: it loses thinking, prompt
   caching and the error detail.
+
+### D-027 · The command sandbox is one `docker run --rm` per command
+
+**Decision:** With `sandbox.mode = "docker"`, `run_command` and `run_tests`
+start a fresh container for each command:
+`docker run --rm --init --network none --cap-drop ALL --user <uid>:<gid>`,
+with the project mounted at its own path and `.git` and `.anvil` mounted
+read-only on top. The container gets only the non-interactive environment
+Anvil always sets, `HOME=/tmp`, and the variables named in `sandbox.env`.
+A timeout or abort runs `docker kill <name>`. The session checks the daemon
+and pulls the image before it starts, and refuses to start if either
+fails. An untrusted project config cannot change `[sandbox]`.
+
+**Why:**
+
+- A per-command container is the simplest thing that can be stopped
+  reliably. Killing the `docker` client leaves the container running, and
+  with a long-lived container and `docker exec`, finding and killing a
+  command's process tree means `pkill` or job control, which slim images
+  lack. `docker kill` by name always works.
+- The start-up cost, measured at 0.2–0.3 s here, is small next to a model
+  step.
+- Read-only `.git` and `.anvil` close the two ways a contained command
+  could run code outside the container later: a git hook, or
+  `core.fsmonitor` in `.git/config`, which Anvil's own git tool would run
+  on the host; and a project config that loosens permissions.
+- Failing closed matters: someone who turned the sandbox on expects
+  commands not to run on the host.
+
+**Alternatives:**
+
+- A long-lived container with `docker exec`: it is faster and keeps
+  installed packages, but stopping a command reliably is harder (see
+  above). It is in ROADMAP.md as an optimisation.
+- OS sandboxes (bubblewrap, `sandbox-exec`, AppContainer): there are three
+  different mechanisms with different guarantees, and none of them ships
+  the project's toolchain.
+- Running the whole agent in a container: it protects the same things, but
+  the TUI, the model server connection and the user's config would all
+  have to go in too.
