@@ -360,3 +360,54 @@ call, on each message): useful, but no eval shows a need yet, and each hook
 is a new way to break the loop. Sandboxing plugins in worker threads or
 separate processes: a plugin the user installed already runs as the user,
 and MCP covers out-of-process tools.
+
+### D-026 · Hosted providers: Anthropic through its SDK, the rest as OpenAI-compatible presets
+
+**Decision:** A third provider type, `anthropic`, speaks the Messages API
+through the official `@anthropic-ai/sdk`. OpenAI, OpenRouter, Groq and
+DeepSeek are presets of the existing `openai-compatible` type. None of them
+is contacted unless chosen. For Claude:
+
+- **Thinking goes back with its turn.** The adapter emits a `replay` event,
+  which the agent stores on the assistant message as `replay`: the turn's
+  content blocks with their signed thinking, plus a fingerprint of the
+  system prompt, tools and earlier messages it was produced from. A turn is
+  sent back in that form only while its fingerprint still matches and its
+  text and tool calls still match the canonical message. Tool calls Anvil
+  added to a final answer (automatic tests, review) are appended to it.
+  From the first edited message on (keep-tail compaction, stubbed tool
+  results, an interruption note), turns go back in canonical form, without
+  thinking. On `api.anthropic.com`,
+  `prefix_mismatch_behavior: "drop_block"` covers any edit the fingerprint
+  misses. A gateway that rejects a replayed signature gets one retry
+  without thinking, and no thinking for the rest of the session.
+- **Prompt caching** with top-level `cache_control`, so each step of a
+  session re-reads the previous one at the cached price.
+- **Profiles:** native tools, `large` tier, adaptive thinking (summarised,
+  shown dimmed), `effort = "high"`, 32K output and a 200K window, rather
+  than the 1M the models accept.
+- **Refusals** raise an error naming the category. On the first-party API,
+  supported models get `fallbacks: "default"`, so the API retries a
+  declined request on another model by itself.
+
+**Why:** Keeping the reasoning between tool calls makes a turn continue its
+plan instead of working it out again. Signatures are bound to the exact
+conversation before them, and Anvil does edit its history. Checking the
+fingerprint on Anvil's side means an edit never costs a failed request,
+and the canonical messages stay the source of truth, so switching models
+mid-session still works. The SDK brings typed errors and retries with
+backoff for rate limits and overloads, which the local adapters never
+needed. A local server has no rate limits and no prompt-cache pricing. The
+200K default bounds the cost of a long session; config raises it.
+
+**Alternatives:**
+
+- Stripping all thinking: simpler, but the model re-plans after every tool
+  call, which costs output tokens and coherence.
+- Always sending thinking and relying on `drop_block` alone: only the
+  first-party API supports it. Also, every request after a compaction
+  would carry blocks the server throws away.
+- Raw HTTP like the local adapters: one less dependency, but Anvil would
+  have to reimplement retries, error types and the beta request shapes.
+- An OpenAI-compatible endpoint for Claude: it loses thinking, prompt
+  caching and the error detail.

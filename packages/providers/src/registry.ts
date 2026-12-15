@@ -1,5 +1,6 @@
 import { AnvilError, type ModelProvider, type ProviderConfig } from '@anvil/core';
 import type { HttpClient } from './http.js';
+import { AnthropicProvider } from './anthropic.js';
 import { OllamaProvider } from './ollama.js';
 import { OpenAICompatibleProvider } from './openai-compatible.js';
 
@@ -25,5 +26,11 @@ export function createProvider(
       return new OllamaProvider(id, common);
     case 'openai-compatible':
       return new OpenAICompatibleProvider(id, { ...common, apiKey });
+    case 'anthropic':
+      return new AnthropicProvider(id, {
+        baseUrl: config.base_url,
+        ...(apiKey !== undefined ? { apiKey } : {}),
+        ...(config.headers ? { headers: config.headers } : {}),
+      });
   }
 }

@@ -53,20 +53,65 @@ headers = { "X-Team" = "tools" }
 Only providers whose `base_url` points at this machine are probed during
 auto-detection.
 
+### Hosted providers
+
+These are built in too, but Anvil never contacts them unless you choose one
+with `--provider` (or `--model claude-…`) or in `[model]`. Your code is
+then sent to that company's servers.
+
+| Id           | Type                | API key from                             | Default model     |
+| ------------ | ------------------- | ---------------------------------------- | ----------------- |
+| `anthropic`  | `anthropic`         | `ANTHROPIC_API_KEY`, or `ant auth login` | `claude-opus-5-5` |
+| `openai`     | `openai-compatible` | `OPENAI_API_KEY`                         | none: pass `-m`   |
+| `openrouter` | `openai-compatible` | `OPENROUTER_API_KEY`                     | none: pass `-m`   |
+| `groq`       | `openai-compatible` | `GROQ_API_KEY`                           | none: pass `-m`   |
+| `deepseek`   | `openai-compatible` | `DEEPSEEK_API_KEY`                       | `deepseek-chat`   |
+
+```bash
+anvil --provider anthropic                     # claude-opus-5-5
+anvil --model claude-sonnet-5-5                # implies --provider anthropic
+anvil --provider openrouter --model qwen/qwen3-coder
+```
+
+`default_model` sets the model used when a provider is chosen without one.
+
+The `anthropic` type uses Anthropic's Messages API through the official SDK.
+It needs no `api_key_env`: the SDK reads `ANTHROPIC_API_KEY`,
+`ANTHROPIC_AUTH_TOKEN`, or the profile that `ant auth login` saved. It
+retries rate limits and overloads with backoff. It also caches the prompt,
+so each step of a session pays full price only for what is new. Claude's
+thinking is shown dimmed, and it is sent back with each turn so the model
+keeps its reasoning between tool calls (DECISIONS.md D-026). On
+`api.anthropic.com`, a request the model declines is retried on another
+model by the API (server-side fallback). A gateway that speaks the Anthropic
+format works with `base_url`; Anvil then sends no beta features.
+
 ## `[profiles."<model or glob>"]`
 
 These override how a model is driven. The key is an exact model name or a glob
 (`"qwen2.5-coder:*"`). When several entries match, the more specific one wins.
 
-| Key                 | Values                                        | Meaning                                                                                          |
-| ------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `context_window`    | integer ≥ 1024                                | Context requested from the server (Ollama `num_ctx`). Larger contexts cost RAM for the KV cache. |
-| `max_output_tokens` | integer                                       | Cap on tokens per reply.                                                                         |
-| `temperature`       | 0–2                                           | Sampling temperature.                                                                            |
-| `tool_mode`         | `"text"`, `"native"`                          | Use Anvil's text tool protocol or the server's native tool calling.                              |
-| `edit_format`       | `"search_replace"`, `"whole_file"`, `"udiff"` | Preferred edit tool.                                                                             |
-| `tier`              | `"small"`, `"medium"`, `"large"`              | Controls how many tools are offered and how verbose the prompts are.                             |
-| `reasoning`         | `"none"`, `"think-tags"`, `"native"`          | How the model exposes its reasoning.                                                             |
+| Key                 | Values                                            | Meaning                                                                                                      |
+| ------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `context_window`    | integer ≥ 1024                                    | Context requested from the server (Ollama `num_ctx`). Larger contexts cost RAM for the KV cache.             |
+| `max_output_tokens` | integer                                           | Cap on tokens per reply.                                                                                     |
+| `temperature`       | 0–2                                               | Sampling temperature.                                                                                        |
+| `tool_mode`         | `"text"`, `"native"`                              | Use Anvil's text tool protocol or the server's native tool calling.                                          |
+| `edit_format`       | `"search_replace"`, `"whole_file"`, `"udiff"`     | Preferred edit tool.                                                                                         |
+| `tier`              | `"small"`, `"medium"`, `"large"`                  | Controls how many tools are offered and how verbose the prompts are.                                         |
+| `reasoning`         | `"none"`, `"think-tags"`, `"native"`              | How the model exposes its reasoning.                                                                         |
+| `effort`            | `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"` | How much a Claude model thinks (Anthropic's `effort`). Higher is slower, costlier, and better on hard tasks. |
+
+Claude models default to a 200K-token window, 32K output tokens (thinking
+counts against it), native tool calls and `effort = "high"` (`"medium"` for
+`claude-sonnet-5-5`). The models accept up to 1M tokens of context. A larger
+window delays compaction but makes every request of a long session costlier:
+
+```toml
+[profiles."claude-opus-5-5"]
+context_window = 400_000
+effort = "xhigh"
+```
 
 Run `anvil doctor` to see the profile that applies to your configured model.
 

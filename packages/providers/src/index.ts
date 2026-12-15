@@ -8,6 +8,13 @@ export type {
   ToolCall,
   ToolSpec,
 } from '@anvil/core';
+export {
+  ANTHROPIC_BASE_URL,
+  AnthropicProvider,
+  renderRequest as renderAnthropicRequest,
+  replayBlocks as anthropicReplayBlocks,
+  type AnthropicOptions,
+} from './anthropic.js';
 export * from './content.js';
 export * from './detect.js';
 export { nodeHttpClient, type HttpClient, type HttpRequest, type HttpResponse } from './http.js';

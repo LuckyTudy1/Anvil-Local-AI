@@ -1,7 +1,15 @@
 import type { CheckpointStore, Checkpoint } from '../checkpoints.js';
 import type { Config } from '../config/schema.js';
-import { errorMessage, isAbortError } from '../errors.js';
-import type { Message, ModelProfile, ModelProvider, ToolCall, ToolSpec, Usage } from '../model.js';
+import { errorMessage, errorWithHint, isAbortError } from '../errors.js';
+import type {
+  Message,
+  ModelProfile,
+  ModelProvider,
+  ProviderReplay,
+  ToolCall,
+  ToolSpec,
+  Usage,
+} from '../model.js';
 import type { AgentMode, Approver, PermissionPolicy } from '../permissions/policy.js';
 import type { Sandbox } from '../sandbox.js';
 import {
@@ -377,6 +385,7 @@ export class Agent {
       const calls: ToolCall[] = [];
       const callErrors: Array<{ raw: string; error: string }> = [];
       let stopReason = 'end_turn';
+      let replay: ProviderReplay | undefined;
       let reportedTokens = 0;
       // In text mode, prose after a finished tool call is the model guessing
       // what the tool will return. End the reply there and run the calls.
@@ -415,6 +424,9 @@ export class Agent {
               }
               yield { type: 'usage', usage: event.usage };
               break;
+            case 'replay':
+              replay = event.replay;
+              break;
             case 'done':
               stopReason = event.stopReason;
               break;
@@ -430,7 +442,7 @@ export class Agent {
           yield { type: 'turn_end', reason: 'aborted' };
           return;
         }
-        yield { type: 'turn_end', reason: 'error', message: errorMessage(error) };
+        yield { type: 'turn_end', reason: 'error', message: errorWithHint(error) };
         return;
       }
       this.lastContextTokens = reportedTokens > 0 ? reportedTokens : fitted.estimatedTokens;
@@ -452,6 +464,7 @@ export class Agent {
         role: 'assistant',
         content: text,
         ...(calls.length > 0 ? { toolCalls: calls } : {}),
+        ...(replay ? { replay } : {}),
       });
 
       if (callErrors.length > 0 && calls.length === 0) {

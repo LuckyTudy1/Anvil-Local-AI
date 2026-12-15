@@ -11,6 +11,7 @@ import {
 import {
   createProvider,
   detectLocalServers,
+  isLocalUrl,
   resolveProfile,
   tierFromName,
   type DetectedServer,
@@ -127,8 +128,19 @@ async function finish(
  * picks from what was found and can save it as the default.
  */
 export async function resolveModelChoice(loaded: LoadedConfig, io: SetupIO): Promise<ModelChoice> {
-  const { provider: providerId, name } = loaded.config.model;
+  const { providers } = loaded.config;
+  let { provider: providerId, name } = loaded.config.model;
+  // A Claude model can only be on Anthropic's API; naming one chooses it.
+  if (providerId === undefined && name?.startsWith('claude-') && providers.anthropic) {
+    providerId = 'anthropic';
+  }
+  if (providerId !== undefined && name === undefined) name = providers[providerId]?.default_model;
   if (providerId !== undefined && name !== undefined) return finish(loaded, providerId, name);
+  if (providerId !== undefined && !isLocalUrl(providers[providerId]?.base_url ?? '')) {
+    throw new AnvilError(`Choose a model for ${providerId} with --model.`, {
+      hint: `Or set default_model under [providers.${providerId}] in ${globalConfigPath(loaded.home)}.`,
+    });
+  }
 
   const searchIn =
     providerId !== undefined

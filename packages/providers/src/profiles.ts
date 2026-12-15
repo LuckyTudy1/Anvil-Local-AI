@@ -44,11 +44,28 @@ export const BUILTIN_PROFILES: ReadonlyArray<readonly [pattern: string, profile:
     ['llama3*', { temperature: 0.2 }],
     ['gemma3*', { temperature: 0.3 }],
     ['gpt-oss*', { contextWindow: 32_768, reasoning: 'native', toolMode: 'native', tier: 'large' }],
-    // Hosted frontier models (M5 adapters); listed so overrides behave the same.
+    // Hosted Claude models (anthropic provider). The window could be 1M; 200K
+    // keeps the cost of a long session bounded, and is raised in config.
+    // Thinking is adaptive and counts against max output, hence 32K.
     [
       'claude-*',
-      { contextWindow: 200_000, maxOutputTokens: 8192, toolMode: 'native', tier: 'large' },
+      {
+        contextWindow: 200_000,
+        maxOutputTokens: 32_000,
+        toolMode: 'native',
+        tier: 'large',
+        reasoning: 'native',
+        effort: 'high',
+      },
     ],
+    // Recalibrated effort levels: medium suits agentic coding on this model.
+    ['claude-sonnet-5-5*', { effort: 'medium' }],
+    // Before 4.6: no adaptive thinking, and most reject effort.
+    ['claude-3*', { reasoning: 'none', effort: undefined, maxOutputTokens: 8192 }],
+    ['claude-*-4-5*', { reasoning: 'none', effort: undefined }],
+    ['claude-*-4-1*', { reasoning: 'none', effort: undefined }],
+    ['claude-*-4-0*', { reasoning: 'none', effort: undefined }],
+    ['claude-*-4-2025*', { reasoning: 'none', effort: undefined }],
     [
       'gpt-4*',
       { contextWindow: 128_000, maxOutputTokens: 8192, toolMode: 'native', tier: 'large' },
@@ -95,6 +112,7 @@ function overrideToPartial(override: ProfileOverride): PartialProfile {
   if (override.edit_format !== undefined) out.editFormat = override.edit_format;
   if (override.tier !== undefined) out.tier = override.tier;
   if (override.reasoning !== undefined) out.reasoning = override.reasoning;
+  if (override.effort !== undefined) out.effort = override.effort;
   return out;
 }
 

@@ -42,7 +42,8 @@ Usage:
 
 Options:
   -m, --model <name>       model to use, e.g. qwen2.5-coder:14b
-      --provider <id>      provider entry from config, e.g. ollama, lmstudio, llamacpp
+      --provider <id>      provider entry from config: ollama, lmstudio, llamacpp, or a hosted
+                           one (anthropic, openai, openrouter, groq, deepseek)
   -C, --cwd <dir>          project directory (default: current directory)
   -p, --print <task>       run a single task non-interactively (piped stdin is appended)
   -y, --yes                approve actions that would ask (non-interactive runs only)

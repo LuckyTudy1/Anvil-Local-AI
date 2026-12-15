@@ -28,6 +28,25 @@ export interface AssistantMessage {
   role: 'assistant';
   content: string;
   toolCalls?: ToolCall[];
+  /** The adapter's own wire form of this turn, for replaying it exactly (D-026). */
+  replay?: ProviderReplay;
+}
+
+/**
+ * An assistant turn as one adapter's API returned it, e.g. Anthropic content
+ * blocks with signed thinking. The canonical fields above stay the source of
+ * truth: the adapter that wrote this replays it only while it still matches
+ * them and the conversation before it is unchanged. Other adapters ignore it.
+ */
+export interface ProviderReplay {
+  /** The adapter that wrote it, e.g. "anthropic". */
+  format: string;
+  /** The model that produced the turn. */
+  model: string;
+  /** Fingerprint of the request that produced it (system, tools, earlier messages). */
+  prefix: string;
+  /** The turn in the adapter's wire format, as JSON. */
+  content: unknown;
 }
 
 export interface ToolResultMessage {
@@ -65,8 +84,11 @@ export interface ToolSpec {
 export type JsonSchema = Record<string, unknown>;
 
 export interface Usage {
+  /** Every prompt token, cached or not. */
   inputTokens: number;
   outputTokens: number;
+  /** Prompt tokens read from the server's prompt cache, when reported. */
+  cachedInputTokens?: number;
   /** Wall time the server spent generating, when reported. */
   generationMs?: number;
 }
@@ -80,12 +102,16 @@ export type ChatEvent =
   /** The model tried to call a tool but the call could not be parsed or repaired. */
   | { type: 'tool_call_error'; raw: string; error: string }
   | { type: 'usage'; usage: Usage }
+  /** The turn in the adapter's wire format, to store on the assistant message. */
+  | { type: 'replay'; replay: ProviderReplay }
   | { type: 'done'; stopReason: StopReason };
 
 export type ToolMode = 'native' | 'text';
 export type EditFormat = 'search_replace' | 'whole_file' | 'udiff';
 export type ModelTier = 'small' | 'medium' | 'large';
 export type ReasoningStyle = 'none' | 'think-tags' | 'native';
+/** How much a hosted model thinks before answering (Anthropic's output_config.effort). */
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 /**
  * How to drive a model. Profiles describe behaviour we have to adapt to, not
@@ -101,6 +127,8 @@ export interface ModelProfile {
   /** Drives how many tools are offered and how verbose prompts are. */
   tier: ModelTier;
   reasoning: ReasoningStyle;
+  /** Reasoning effort for providers that take one; unset means the server's default. */
+  effort?: Effort;
 }
 
 export interface ChatRequest {

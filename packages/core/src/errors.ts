@@ -24,3 +24,9 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
 }
+
+/** The message plus, for an AnvilError, its hint on the next line. */
+export function errorWithHint(error: unknown): string {
+  const hint = error instanceof AnvilError ? error.hint : undefined;
+  return hint ? `${errorMessage(error)}\n${hint}` : errorMessage(error);
+}

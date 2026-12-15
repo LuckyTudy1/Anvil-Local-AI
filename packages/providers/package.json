@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@anvil/core": "workspace:*",
     "zod": "^4.6.7"
   }

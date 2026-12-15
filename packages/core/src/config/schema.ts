@@ -13,7 +13,7 @@ import { z } from 'zod';
 export const PermissionLevel = z.enum(['allow', 'ask', 'deny']);
 export type PermissionLevel = z.infer<typeof PermissionLevel>;
 
-const ProviderType = z.enum(['ollama', 'openai-compatible']);
+const ProviderType = z.enum(['ollama', 'openai-compatible', 'anthropic']);
 
 export const ProviderConfig = z.strictObject({
   type: ProviderType,
@@ -22,6 +22,8 @@ export const ProviderConfig = z.strictObject({
   api_key_env: z.string().min(1).optional(),
   /** Extra HTTP headers sent with every request. */
   headers: z.record(z.string(), z.string()).optional(),
+  /** Model to use when this provider is chosen without one. */
+  default_model: z.string().min(1).optional(),
 });
 export type ProviderConfig = z.infer<typeof ProviderConfig>;
 
@@ -33,6 +35,7 @@ export const ProfileOverride = z.strictObject({
   edit_format: z.enum(['search_replace', 'whole_file', 'udiff']).optional(),
   tier: z.enum(['small', 'medium', 'large']).optional(),
   reasoning: z.enum(['none', 'think-tags', 'native']).optional(),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
 });
 export type ProfileOverride = z.infer<typeof ProfileOverride>;
 
@@ -59,6 +62,33 @@ export const DEFAULT_PROVIDERS: Record<string, ProviderConfig> = {
   ollama: { type: 'ollama', base_url: 'http://127.0.0.1:11434' },
   lmstudio: { type: 'openai-compatible', base_url: 'http://127.0.0.1:1234/v1' },
   llamacpp: { type: 'openai-compatible', base_url: 'http://127.0.0.1:8080/v1' },
+  // Hosted APIs. Never used unless chosen with --provider or [model]; never probed.
+  anthropic: {
+    type: 'anthropic',
+    base_url: 'https://api.anthropic.com',
+    default_model: 'claude-opus-5-5',
+  },
+  openai: {
+    type: 'openai-compatible',
+    base_url: 'https://api.openai.com/v1',
+    api_key_env: 'OPENAI_API_KEY',
+  },
+  openrouter: {
+    type: 'openai-compatible',
+    base_url: 'https://openrouter.ai/api/v1',
+    api_key_env: 'OPENROUTER_API_KEY',
+  },
+  groq: {
+    type: 'openai-compatible',
+    base_url: 'https://api.groq.com/openai/v1',
+    api_key_env: 'GROQ_API_KEY',
+  },
+  deepseek: {
+    type: 'openai-compatible',
+    base_url: 'https://api.deepseek.com/v1',
+    api_key_env: 'DEEPSEEK_API_KEY',
+    default_model: 'deepseek-chat',
+  },
 };
 
 export const ConfigSchema = z.strictObject({
