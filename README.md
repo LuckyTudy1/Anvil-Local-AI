@@ -52,6 +52,41 @@ On first run Anvil probes `localhost` for Ollama (:11434), LM Studio (:1234)
 and llama.cpp (:8080), lists the models it finds, and offers to save your choice
 to `~/.anvil/config.toml`.
 
+## Using it
+
+```
+› add a --json flag to the export command and a test for it
+```
+
+Anvil reads the relevant files, proposes edits and commands, and shows every
+diff before it is written. Approve with `y`, approve for the rest of the
+session with `a`, or press `n` and say what to do instead. Read-only actions
+and safe commands, such as `git status`, test runners, linters and builds, run
+without asking. Anything that changes files, installs packages or uses the
+network asks first.
+
+| Key / command         |                                                         |
+| --------------------- | ------------------------------------------------------- |
+| `Esc`                 | interrupt the agent                                     |
+| typing while it works | guidance, read before its next step                     |
+| `Ctrl+O`              | toggle full tool output                                 |
+| `/undo`               | restore files to before the last turn that changed them |
+| `/clear`              | new conversation (files untouched)                      |
+| `/context`            | how full the context window is                          |
+| `/help`               | everything else                                         |
+
+Without the UI, for scripts and CI:
+
+```bash
+anvil -p "explain what src/cache.ts does" > answer.md
+anvil -p "fix the failing test in test/date.test.ts" --yes   # approve edits and commands
+git diff | anvil -p "write a commit message for this diff"
+```
+
+The answer goes to stdout and the progress goes to stderr. Without `--yes`,
+an action that would ask for approval is declined, and the model is told so.
+`--trace run.jsonl` logs every tool call and result.
+
 ## Configuration
 
 Global settings go in `~/.anvil/config.toml` and per-project settings in
