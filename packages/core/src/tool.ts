@@ -89,7 +89,21 @@ export interface ToolContext {
   askUser?: (question: string) => Promise<string>;
   /** Approximate character budget for a single tool result. */
   resultBudgetChars: number;
+  /**
+   * Find a syntax error in a file's new content, if the language is known.
+   * Edit tools use it to warn the model about an edit that broke the file.
+   */
+  checkSyntax?: SyntaxChecker;
 }
+
+export interface SyntaxProblem {
+  /** 1-based line of the first error. */
+  line: number;
+  /** The text of that line, trimmed. */
+  text: string;
+}
+
+export type SyntaxChecker = (path: string, content: string) => Promise<SyntaxProblem | undefined>;
 
 export interface Tool<I = unknown> {
   name: string;

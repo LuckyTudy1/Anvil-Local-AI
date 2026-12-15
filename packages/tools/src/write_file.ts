@@ -3,6 +3,7 @@ import { defineTool, toolError } from '@anvil/core';
 import { z } from 'zod';
 import { diffStat, fileDiff } from './util/diff.js';
 import { resolvePath } from './util/paths.js';
+import { postEditWarnings } from './edit/checks.js';
 import { detectEol, findElision, fromLf, toLf, writeFileAtomic } from './util/text.js';
 
 export const writeFileTool = defineTool({
@@ -78,8 +79,12 @@ export const writeFileTool = defineTool({
       async run() {
         await writeFileAtomic(abs, fromLf(content, eol));
         ctx.session.filesRead.add(rel);
+        const warnings = await postEditWarnings(ctx, rel, before, content);
         return {
-          content: `${before === undefined ? 'Created' : 'Rewrote'} ${rel} (${diffStat(diff)}).`,
+          content: [
+            `${before === undefined ? 'Created' : 'Rewrote'} ${rel} (${diffStat(diff)}).`,
+            ...warnings,
+          ].join('\n'),
           summary: diffStat(diff),
           diffs: [diff],
         };

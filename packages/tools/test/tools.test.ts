@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { isToolAction } from '@anvil/core';
+import { ConfigSchema, isToolAction } from '@anvil/core';
 import { describe, expect, it } from 'vitest';
 import {
   askUserTool,
+  detectTestCommand,
   editFileTool,
   gitTool,
   globTool,
@@ -12,6 +13,8 @@ import {
   listDirTool,
   readFileTool,
   runCommandTool,
+  runTestsTool,
+  summarizeTestOutput,
   writeFileTool,
 } from '../src/index.js';
 import { call, project } from './helpers.js';
@@ -325,5 +328,95 @@ describe('edit_file deleted-definition warning', () => {
       /Note: this edit deleted median\. If you meant to keep it, add it back now\./,
     );
     expect(result.summary).toBe('+2 -2, deleted median');
+  });
+
+  it('warns about duplicated definitions and new syntax errors', async () => {
+    // A stand-in checker: a line with "}}" is a syntax error.
+    const checkSyntax = async (_path: string, content: string) => {
+      const line = content.split('\n').findIndex((l) => l.includes('}}'));
+      return line < 0 ? undefined : { line: line + 1, text: content.split('\n')[line]!.trim() };
+    };
+    const median = 'export function median(v) {\n  return 1;\n}';
+    const { ctx } = await project({ 'stats.js': `${median}\n` }, { checkSyntax });
+    const result = await call(
+      editFileTool,
+      {
+        path: 'stats.js',
+        search: median,
+        replace: `${median}\n\nexport function mode(v) {\n  return 2;\n}}\n${median}`,
+      },
+      ctx,
+    );
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toContain(
+      'Warning: median is now defined twice in stats.js. You probably repeated existing code in <replace>; remove the extra copy.',
+    );
+    expect(result.content).toContain('Warning: stats.js now has a syntax error at line 7: }}');
+
+    // A file that was already broken is not blamed on the edit.
+    const broken = await project({ 'b.js': 'a }}\nb\n' }, { checkSyntax });
+    const edit = await call(editFileTool, { path: 'b.js', search: 'b', replace: 'c' }, broken.ctx);
+    expect(edit.content).not.toContain('syntax error');
+  });
+});
+
+describe('run_tests', () => {
+  it('detects the test command from project files', async () => {
+    const detect = async (files: Record<string, string>, configured?: string) =>
+      (await detectTestCommand((await project(files)).root, configured))?.command;
+    expect(await detect({ 'package.json': '{"scripts":{"test":"vitest run"}}' })).toBe('npm test');
+    expect(
+      await detect({ 'package.json': '{"scripts":{"test":"jest"}}', 'pnpm-lock.yaml': '' }),
+    ).toBe('pnpm test');
+    expect(
+      await detect({
+        'package.json': '{"scripts":{"test":"echo \\"Error: no test specified\\" && exit 1"}}',
+      }),
+    ).toBeUndefined();
+    expect(await detect({ 'Cargo.toml': '[package]' })).toBe('cargo test');
+    expect(await detect({ 'go.mod': 'module x' })).toBe('go test ./...');
+    expect(await detect({ 'pyproject.toml': '[tool.pytest.ini_options]\n' })).toBe(
+      'python -m pytest -q',
+    );
+    expect(await detect({ 'tests/test_app.py': '' })).toBe('python -m pytest -q');
+    expect(await detect({ Makefile: 'build:\n\ttrue\ntest:\n\ttrue\n' })).toBe('make test');
+    expect(await detect({ 'README.md': '' })).toBeUndefined();
+    expect(await detect({ 'go.mod': '' }, 'just test')).toBe('just test');
+  });
+
+  it('keeps failures and the summary from long output', () => {
+    const noise = Array.from({ length: 300 }, (_, i) => `ok ${i} - passing test ${i}`);
+    const output = [
+      ...noise.slice(0, 150),
+      'not ok 151 - mode picks the smallest on ties',
+      '  expected: 1',
+      '  actual: 2',
+      ...noise.slice(150),
+      '# pass 299',
+      '# fail 1',
+    ].join('\n');
+    const summary = summarizeTestOutput(output, 2000);
+    expect(summary).toContain('not ok 151 - mode picks the smallest on ties\n  expected: 1');
+    expect(summary).toContain('# fail 1');
+    expect(summary).toMatch(/\[\.\.\. \d+ lines omitted \.\.\.\]/);
+    expect(summary.length).toBeLessThanOrEqual(2000);
+  });
+
+  it('reports pass or fail with the output', async () => {
+    const node = JSON.stringify(process.execPath);
+    const withCommand = (command: string) =>
+      project({}, { config: ConfigSchema.parse({ verify: { test_command: command } }) });
+    const pass = await withCommand(`${node} -e "console.log('3 passed')"`);
+    const ok = await call(runTestsTool, {}, pass.ctx);
+    expect(ok.isError).toBeFalsy();
+    expect(ok.content).toMatch(/^Tests passed \(.*exit code 0\)\.\n3 passed$/);
+
+    const failing = await withCommand(`${node} -e "console.log('1 failed'); process.exit(1)"`);
+    const bad = await call(runTestsTool, {}, failing.ctx);
+    expect(bad.isError).toBe(true);
+    expect(bad.content).toMatch(/^Tests FAILED \(.*exit code 1\)\.\n1 failed$/);
+
+    const none = await project({});
+    expect((await call(runTestsTool, {}, none.ctx)).content).toMatch(/^No test command was found/);
   });
 });

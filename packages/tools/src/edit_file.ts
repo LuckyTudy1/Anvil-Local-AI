@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { defineTool, toolError } from '@anvil/core';
 import { z } from 'zod';
+import { postEditWarnings } from './edit/checks.js';
 import { removedDefinitions } from './edit/definitions.js';
 import { findMatch } from './edit/match.js';
 import { diffStat, fileDiff } from './util/diff.js';
@@ -93,8 +94,11 @@ export const editFileTool = defineTool({
       async run() {
         await writeFileAtomic(abs, fromLf(updated, eol));
         ctx.session.filesRead.add(rel);
+        const warnings = await postEditWarnings(ctx, rel, content, updated);
         return {
-          content: `Edited ${rel}${note}: ${diffStat(diff)}.${removedNote}`,
+          content: [`Edited ${rel}${note}: ${diffStat(diff)}.${removedNote}`, ...warnings].join(
+            '\n',
+          ),
           summary: `${diffStat(diff)}${removed.length > 0 ? `, deleted ${removed.join(', ')}` : ''}`,
           diffs: [diff],
         };

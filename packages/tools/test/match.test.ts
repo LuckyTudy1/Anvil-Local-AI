@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { findMatch, reindent, similarity } from '../src/edit/match.js';
-import { definedNames, removedDefinitions } from '../src/edit/definitions.js';
+import {
+  definedNames,
+  duplicatedDefinitions,
+  removedDefinitions,
+} from '../src/edit/definitions.js';
 
 function apply(content: string, search: string, replace: string): string {
   const outcome = findMatch(content, search, replace);
@@ -193,5 +197,22 @@ describe('removedDefinitions', () => {
       'old',
     ]);
     expect(removedDefinitions('def old():\n  pass', 'def new():\n  return old()')).toEqual([]);
+  });
+});
+
+describe('duplicatedDefinitions', () => {
+  it('names definitions an edit repeated (seen with qwen2.5-coder-7b)', () => {
+    const before = 'export function median(v) {\n  return 1;\n}\n';
+    const after = `${before}\nexport function mode(v) {}\n${before}`;
+    expect(duplicatedDefinitions(before, after)).toEqual(['median']);
+    expect(duplicatedDefinitions(before, `${before}\nexport function mode(v) {}\n`)).toEqual([]);
+  });
+
+  it('ignores overload signatures and names that were already duplicated', () => {
+    const overloads =
+      'function f(a: string): void;\nfunction f(a: number): void;\nfunction f(a) {}\n';
+    expect(duplicatedDefinitions('', overloads)).toEqual([]);
+    const twice = 'def f():\n    pass\ndef f():\n    pass\n';
+    expect(duplicatedDefinitions(twice, `${twice}x = 1\n`)).toEqual([]);
   });
 });

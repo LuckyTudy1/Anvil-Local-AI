@@ -15,6 +15,7 @@ import {
   scriptedText,
   unappliedChangeNudge,
   type AgentEvent,
+  type AnyTool,
   type ApprovalAnswer,
   type ApprovalRequest,
   type ModelProfile,
@@ -99,6 +100,7 @@ async function harness(
     config?: Record<string, unknown>;
     checkpoints?: boolean;
     profile?: Partial<ModelProfile>;
+    tools?: AnyTool[];
   } = {},
 ): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), 'anvil-agent-'));
@@ -111,7 +113,7 @@ async function harness(
     provider,
     model: 'scripted',
     profile: { ...profile, ...options.profile },
-    tools: [echoTool, fail, touch],
+    tools: [echoTool, fail, touch, ...(options.tools ?? [])],
     systemPrompt: 'You are a test agent.',
     sandbox,
     config,
@@ -419,6 +421,111 @@ describe('Agent loop', () => {
     ).toBe(true);
     expect(end(events)).toMatchObject({ reason: 'done' });
     expect(provider.requests).toHaveLength(3);
+  });
+});
+
+/** A run_tests stand-in that passes or fails in the given order. */
+function fakeTests(outcomes: boolean[]) {
+  const runs: boolean[] = [];
+  const tool = defineTool({
+    name: 'run_tests',
+    description: 'Run the tests.',
+    input: z.object({}),
+    kind: 'read',
+    tier: 'core',
+    async prepare() {
+      return {
+        preview: { title: 'Run tests' },
+        writes: false,
+        run: async () => {
+          const ok = outcomes.shift() ?? true;
+          runs.push(ok);
+          return ok
+            ? { content: 'Tests passed' }
+            : { content: 'Tests FAILED: expected 2, got 3', isError: true };
+        },
+      };
+    },
+  });
+  return { tool, runs };
+}
+
+describe('automatic verification', () => {
+  it('runs the tests when a turn changed files and sends failures back', async () => {
+    const tests = fakeTests([false, true]);
+    const { agent, provider } = await harness(
+      [
+        [scriptedCall('touch', { path: 'a.txt', content: '3' })],
+        [scriptedText('Done.')],
+        [scriptedCall('touch', { path: 'a.txt', content: '2' })],
+        [scriptedText('Fixed.')],
+      ],
+      { tools: [tests.tool] },
+    );
+    const events = await runTurn(agent, 'make it 2');
+    expect(tests.runs).toEqual([false, true]);
+    expect(results(events).map((r) => `${r.name}:${r.status}`)).toEqual([
+      'touch:ok',
+      'run_tests:error',
+      'touch:ok',
+      'run_tests:ok',
+    ]);
+    expect(end(events)).toMatchObject({ reason: 'done' });
+    // The automatic call hangs off the model's final answer, then the failure goes back.
+    const sent = provider.requests[2]!.messages;
+    expect(sent.at(-3)).toMatchObject({
+      role: 'assistant',
+      content: 'Done.',
+      toolCalls: [{ name: 'run_tests' }],
+    });
+    expect(sent.at(-2)).toMatchObject({ role: 'tool', name: 'run_tests', isError: true });
+    expect(sent.at(-1)!.content).toMatch(/^The tests fail after your change/);
+  });
+
+  it('does not run them again when the model already did, or when nothing changed', async () => {
+    const tests = fakeTests([true]);
+    const { agent } = await harness(
+      [
+        [scriptedCall('touch', { path: 'a.txt', content: '2' })],
+        [scriptedCall('run_tests', {})],
+        [scriptedText('Done, tests pass.')],
+        [scriptedText('Nothing to change.')],
+      ],
+      { tools: [tests.tool] },
+    );
+    await runTurn(agent, 'make it 2');
+    await runTurn(agent, 'explain it');
+    expect(tests.runs).toEqual([true]);
+  });
+
+  it('stops going back after verify.max_rounds and says the tests still fail', async () => {
+    const tests = fakeTests([false, false]);
+    const { agent } = await harness(
+      [
+        [scriptedCall('touch', { path: 'a.txt', content: '3' })],
+        [scriptedText('Done.')],
+        [scriptedCall('touch', { path: 'a.txt', content: '4' })],
+        [scriptedText('Done again.')],
+      ],
+      { tools: [tests.tool], config: { verify: { max_rounds: 1 } } },
+    );
+    const events = await runTurn(agent, 'make it 2');
+    expect(tests.runs).toEqual([false, false]);
+    expect(events.filter((e) => e.type === 'notice').at(-1)).toMatchObject({
+      level: 'warn',
+      message: 'The tests still fail after 2 automatic check(s).',
+    });
+    expect(end(events)).toMatchObject({ reason: 'done' });
+  });
+
+  it('is off when disabled in the config', async () => {
+    const tests = fakeTests([]);
+    const { agent } = await harness(
+      [[scriptedCall('touch', { path: 'a.txt', content: '2' })], [scriptedText('Done.')]],
+      { tools: [tests.tool], config: { verify: { enabled: false } } },
+    );
+    await runTurn(agent, 'make it 2');
+    expect(tests.runs).toEqual([]);
   });
 });
 

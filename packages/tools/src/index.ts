@@ -7,6 +7,12 @@ import { grepTool } from './grep.js';
 import { listDirTool } from './list_dir.js';
 import { readFileTool } from './read_file.js';
 import { runCommandTool } from './run_command.js';
+import {
+  detectTestCommand,
+  runTestsTool,
+  summarizeTestOutput,
+  type TestCommand,
+} from './run_tests.js';
 import { writeFileTool } from './write_file.js';
 
 export {
@@ -18,8 +24,10 @@ export {
   listDirTool,
   readFileTool,
   runCommandTool,
+  runTestsTool,
   writeFileTool,
 };
+export { detectTestCommand, summarizeTestOutput, type TestCommand };
 export {
   findMatch,
   closestRegion,
@@ -43,6 +51,7 @@ export function builtinTools(): AnyTool[] {
     editFileTool,
     writeFileTool,
     runCommandTool,
+    runTestsTool,
     askUserTool,
     gitTool,
   ];

@@ -96,6 +96,18 @@ export const ConfigSchema = z.strictObject({
       save: z.boolean().default(true),
     })
     .prefault({}),
+  verify: z
+    .strictObject({
+      /** After a turn that changed files, run the tests and send failures back to the model. */
+      enabled: z.boolean().default(true),
+      /** The test command; detected from package.json, Cargo.toml, go.mod, pytest config… when unset. */
+      test_command: z.string().optional(),
+      /** How many times a turn may go back to fix failing tests. */
+      max_rounds: z.int().min(0).max(10).default(2),
+      /** Timeout for one test run, in seconds. */
+      timeout: z.int().min(1).max(7200).default(600),
+    })
+    .prefault({}),
   repo_map: z
     .strictObject({
       /** Put a ranked map of the project's code in the system prompt. */

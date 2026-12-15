@@ -10,6 +10,7 @@ import {
   type AnyTool,
   type SessionState,
   type ToolContext,
+  type SyntaxChecker,
   type ToolResult,
 } from '../tool.js';
 import { truncateMiddle } from '../util/text.js';
@@ -62,6 +63,8 @@ export interface AgentOptions {
   checkpoints?: CheckpointStore;
   /** System prompt for summarising old history; compaction is off without it. */
   compactPrompt?: string;
+  /** Lets edit tools warn when an edit leaves a syntax error (see @anvil/index). */
+  checkSyntax?: SyntaxChecker;
   /** How to show a tool call example to the model (text protocol or JSON). */
   formatExample?: (call: { name: string; arguments: Record<string, unknown> }) => string;
 }
@@ -76,6 +79,15 @@ export interface TurnCheckpoint {
 const ACTION_ANNOUNCED =
   /(\b(I('ll| will| am going to)|let me|let's|now I('ll| will)|next,? I('ll| will))\b[^.!?\n]{0,120}[.:]?\s*$)|:\s*$/i;
 const MAX_NUDGES = 2;
+
+/** Commands that run a test suite, so a later automatic test run is not needed. */
+const TEST_COMMAND = /\b(test|tests|pytest|vitest|jest|mocha|rspec|phpunit)\b/;
+
+function isTestRun(call: ToolCall): boolean {
+  if (call.name === 'run_tests') return true;
+  const command = call.arguments['command'];
+  return call.name === 'run_command' && typeof command === 'string' && TEST_COMMAND.test(command);
+}
 
 /** A final answer that says files were changed. */
 const CLAIMS_CHANGES =
@@ -128,6 +140,8 @@ export class Agent {
   lastContextTokens = 0;
   /** Files changed by tools in the current turn. */
   private filesChanged = 0;
+  /** Successful file changes since the tests last ran in this turn. */
+  private untestedWrites = 0;
 
   constructor(private readonly options: AgentOptions) {
     this.messages = [{ role: 'system', content: options.systemPrompt }];
@@ -210,11 +224,19 @@ export class Agent {
   async *run(input: string, signal: AbortSignal): AsyncGenerator<AgentEvent> {
     this.turn++;
     this.filesChanged = 0;
+    this.untestedWrites = 0;
     this.messages.push({ role: 'user', content: input });
     const guard = new LoopGuard();
     const maxSteps = this.options.config.agent.max_steps;
     let checkpointed = false;
     let nudges = 0;
+    let verifyRounds = 0;
+    const ensureCheckpoint = () => {
+      if (checkpointed || !this.options.checkpoints || !this.options.config.checkpoints.enabled)
+        return undefined;
+      checkpointed = true;
+      return this.takeCheckpoint(input);
+    };
 
     for (let step = 1; ; step++) {
       if (signal.aborted) {
@@ -426,6 +448,47 @@ export class Agent {
           this.messages.push({ role: 'user', content: correction });
           continue;
         }
+        if (this.shouldVerify(signal)) {
+          // The model says it is finished and files changed since the tests
+          // last ran: run them, and send failures back (D-021).
+          verifyRounds++;
+          const call: ToolCall = {
+            id: `verify_${this.turn}_${verifyRounds}`,
+            name: 'run_tests',
+            arguments: {},
+          };
+          // Attach the call to the final answer so the history stays well formed.
+          const final = this.messages.length - 1;
+          this.messages[final] = { role: 'assistant', content: text, toolCalls: [call] };
+          yield {
+            type: 'notice',
+            level: 'info',
+            message: 'Checking the change: running the tests…',
+          };
+          yield { type: 'tool_call', call };
+          const outcome = yield* this.runTool(call, signal, guard, ensureCheckpoint);
+          if (outcome.stop) {
+            yield { type: 'turn_end', ...outcome.stop };
+            return;
+          }
+          const last = this.messages.at(-1);
+          const failed = last?.role === 'tool' && last.isError === true;
+          if (failed && verifyRounds <= this.options.config.verify.max_rounds) {
+            this.messages.push({
+              role: 'user',
+              content:
+                'The tests fail after your change (see the run_tests result above). Fix the code so they pass, then call run_tests again. If a failure has nothing to do with your change, say so in your final answer instead.',
+            });
+            continue;
+          }
+          if (failed) {
+            yield {
+              type: 'notice',
+              level: 'warn',
+              message: `The tests still fail after ${verifyRounds} automatic check(s).`,
+            };
+          }
+        }
         yield { type: 'turn_end', reason: 'done' };
         return;
       }
@@ -442,12 +505,7 @@ export class Agent {
           yield { type: 'tool_result', call, result: skipped, status: 'skipped' };
           continue;
         }
-        const outcome = yield* this.runTool(call, signal, guard, () => {
-          if (checkpointed || !this.options.checkpoints || !this.options.config.checkpoints.enabled)
-            return undefined;
-          checkpointed = true;
-          return this.takeCheckpoint(input);
-        });
+        const outcome = yield* this.runTool(call, signal, guard, ensureCheckpoint);
         if (outcome.stop) stop = outcome.stop;
       }
       if (stop) {
@@ -455,6 +513,16 @@ export class Agent {
         return;
       }
     }
+  }
+
+  private shouldVerify(signal: AbortSignal): boolean {
+    return (
+      this.untestedWrites > 0 &&
+      this.options.config.verify.enabled &&
+      this.toolsByName.has('run_tests') &&
+      this.options.policy.mode !== 'plan' &&
+      !signal.aborted
+    );
   }
 
   private async takeCheckpoint(prompt: string): Promise<Checkpoint | undefined> {
@@ -537,6 +605,7 @@ export class Agent {
       signal,
       resultBudgetChars: this.resultBudgetChars(),
       ...(this.options.askUser ? { askUser: this.options.askUser } : {}),
+      ...(this.options.checkSyntax ? { checkSyntax: this.options.checkSyntax } : {}),
     };
 
     let prepared;
@@ -647,6 +716,8 @@ export class Agent {
     }
     if (prepared.writes && !result.isError) guard.noteWrite();
     if (!result.isError) this.filesChanged += result.diffs?.length ?? 0;
+    if (!result.isError && (result.diffs?.length ?? 0) > 0) this.untestedWrites++;
+    if (isTestRun(call)) this.untestedWrites = 0;
     const guarded = this.applyGuard(result, guard, repeat);
     yield finish(guarded.result, result.isError ? 'error' : 'ok');
     if (signal.aborted) return { stop: { reason: 'aborted' } };

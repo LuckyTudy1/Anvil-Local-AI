@@ -14,7 +14,7 @@ import {
   repoMapBudget,
   selectTools,
 } from '@anvil/agents';
-import { buildRepoMap, indexTools, RepoIndex } from '@anvil/index';
+import { buildRepoMap, checkSyntax, indexTools, RepoIndex } from '@anvil/index';
 import { formatToolCall } from '@anvil/providers';
 import { builtinTools } from '@anvil/tools';
 import type { ModelChoice } from './setup.js';
@@ -87,6 +87,7 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
     ...(options.askUser ? { askUser: options.askUser } : {}),
     ...(checkpoints ? { checkpoints } : {}),
     compactPrompt: renderPrompt('compact'),
+    checkSyntax,
     // Show argument examples in the syntax the model is asked to write.
     ...(choice.profile.toolMode === 'text' ? { formatExample: formatToolCall } : {}),
   });

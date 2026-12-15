@@ -40,3 +40,33 @@ export function removedDefinitions(search: string, replace: string): string[] {
     return !new RegExp(`(^|[^\\w$])${escaped}($|[^\\w$])`).test(replace);
   });
 }
+
+/** How many times each name is defined. Bodiless declarations (TS overloads, `fn f();`) are not counted. */
+function definitionCounts(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const line of text.split('\n')) {
+    if (line.trimEnd().endsWith(';')) continue;
+    for (const pattern of DEFINITIONS) {
+      const name = pattern.exec(line)?.[1];
+      if (name) {
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+        break;
+      }
+    }
+  }
+  return counts;
+}
+
+/**
+ * Names an edit made defined more than once. Small models append code by
+ * repeating the anchor text in <replace>, then repeat it again after the new
+ * code, which duplicates the function they anchored on.
+ */
+export function duplicatedDefinitions(before: string, after: string): string[] {
+  const old = definitionCounts(before);
+  const duplicated: string[] = [];
+  for (const [name, count] of definitionCounts(after)) {
+    if (count >= 2 && count > (old.get(name) ?? 0)) duplicated.push(name);
+  }
+  return duplicated;
+}

@@ -297,7 +297,7 @@ turn(user msg):
 - **Context fitting (M1):** before each model call, old tool results beyond
   the four most recent are replaced with one-line stubs, oldest first, until
   the prompt fits. The stored history is untouched. Summarising compaction
-  comes in M2.
+  (M2) is described in §10.
 
 ## 9. Safety
 
@@ -335,31 +335,38 @@ turn(user msg):
 
 The context sent on every step, in order:
 
-1. the system prompt (versioned file) plus a tool section;
-2. `~/.anvil/ANVIL.md` plus the project's `ANVIL.md`;
-3. the **repo map**: files and their top symbols from tree-sitter, ranked by
-   PageRank over the symbol-reference graph, personalised towards files
-   mentioned in the conversation and the current task. It is sized to a token
-   budget, 1k–4k by tier;
-4. **working memory** after compaction: goal, decisions, files touched, open
-   problems;
-5. the recent message window.
+1. the system prompt (versioned file), plus a tool section in text mode;
+2. `~/.anvil/ANVIL.md` and the project's `ANVIL.md` (or `AGENTS.md`);
+3. the **repo map**: the most-used definitions with their signatures and line
+   numbers. Ranking is by PageRank over the graph of which file uses names
+   that another file defines. The map is sized to a token budget: 1k, 2k or
+   4k tokens by tier, at most 10% of the context window. It is built once per
+   session and rebuilt on `/clear` and `/map`, so local servers can reuse
+   their prompt cache (D-019). `find_symbol` and `file_outline` query the live
+   index when the model needs current or deeper information;
+4. after compaction, a **summary** of the earlier conversation (task, done,
+   findings, problems, next), with the user's current request quoted word
+   for word;
+5. the recent messages.
 
-**Compaction** triggers at 80% of the profile's context window. The oldest
-turns are summarised into the working-memory structure, and the summary is
-validated with Zod. If the model produces invalid JSON twice, a deterministic
-fallback built from the tool-call log is used. The last N turns are kept
-verbatim. Tool results older than the window are replaced by one-line stubs
-("read_file src/a.ts → 120 lines") before any summarisation happens, which is
-cheap and often enough.
+**Fitting** happens before every model call. Tool results older than the four
+most recent are replaced by one-line stubs ("[read_file result removed to
+save context]"), oldest first, until the prompt fits. This is cheap and often
+enough. **Compaction** triggers when the fitted prompt still exceeds 90% of
+the input budget, or on `/compact`. The model summarises everything except
+the most recent ~35% of the history (`prompts/compact.md`). If that fails,
+the turn continues on the stubbed history with a warning (D-020).
 
-**Token counting** uses a per-provider estimator (about 3.5 characters per
-token for code, about 4 for prose), recalibrated from the `prompt_eval_count`
-or `usage` the server reports. Bundling five tokenizers is not worth the
-bloat for a budget check. The status bar shows the server-reported figure
-once it is available.
+An earlier draft planned a JSON working-memory structure validated with Zod.
+7B models rarely produced valid JSON for it. A Markdown summary under fixed
+headings is as useful to the next step and never fails to parse.
 
-**Languages without a bundled grammar** (GDScript, Luau, …) use a regex symbol
+**Token counting** estimates about 3.5 characters per token and recalibrates
+from the prompt token count the server reports (D-012). Bundling five
+tokenizers is not worth the bloat for a budget check. `/context` shows the
+total and its split: system prompt (with repo map), tools and conversation.
+
+**Languages without a bundled grammar** (GDScript, Lua) use a regex symbol
 extractor (`func`, `class_name`, `signal`, `local function`, …), so the game
 domain still gets a repo map.
 
