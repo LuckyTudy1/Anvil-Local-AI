@@ -254,3 +254,48 @@ sees exactly what failed.
 **Alternatives:** A reviewer model on every turn is too slow on CPU; it is
 M4's reviewer specialist instead. Lint and type-check commands as a second
 check are left to `verify.test_command`, which can chain them.
+
+### D-022 · Multi-agent: a lead that cannot edit, specialists with fresh contexts
+
+**Decision:** With `agent.multi_agent` on, the lead agent gets the
+orchestrator prompt. Its tools can look, test, keep a task list, ask and
+`delegate`, but not edit. `delegate` runs one sub-task on a new agent:
+
+- The specialist (web, backend, game or general) gets the coding prompt plus
+  a domain section, and an empty conversation holding only the task text.
+- It shares the session's model, sandbox, permissions and approvals, and
+  has its own step limit.
+- Its tool calls stream into the UI under the delegate call, and its diffs
+  come back with the result.
+- The lead's checkpoint is taken before the call runs, so `/undo` reverts
+  everything the specialist did.
+
+The reviewer is a separate read-only agent. It runs at the end of a turn
+per `agent.reviewer`: `auto` means more than one file or 40 changed lines.
+Only a `CHANGES` verdict with listed problems sends the model back, once.
+
+The default is `auto`: multi-agent for large models only, single agent
+otherwise.
+
+**Why:**
+
+- **A lead that cannot edit.** If the lead can edit, a model given the
+  choice does the work itself, and "multi-agent" would only measure the
+  overhead of an unused tool.
+- **Fresh contexts.** These are the point of delegating. A specialist sees
+  only its task, so a long investigation does not crowd out its edits.
+- **The cost.** On a local server, switching between the lead's prompt and
+  a specialist's invalidates the prompt cache. Each hand-off costs a full
+  prompt re-read: minutes on CPU. That is the price the evals have to
+  justify.
+- **The verdict format.** It is fixed and parsed leniently, because a 7B
+  reviewer that cannot format its answer must not block a correct change.
+
+**Alternatives:**
+
+- Parallel specialists: one local GPU runs one model at a time, so they
+  gain nothing.
+- A shared scratchpad between agents: more context for every agent, which
+  is what delegation is meant to avoid.
+- Specialists choosing their own tools: not needed until the evals show a
+  domain missing a tool.
