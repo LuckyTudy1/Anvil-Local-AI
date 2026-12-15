@@ -222,7 +222,9 @@ never starts with a tool result, which strict chat templates reject.
 
 ### D-021 · Anvil checks the work itself: tests, edit warnings, a task list
 
-**Decision:** Four checks run without the model asking for them.
+**Decision:** Three checks run without the model asking for them, and plan
+mode lets the user approve a plan before anything changes.
+
 - **Automatic tests.** If files changed since the tests last ran and the
   model says it is finished, the agent calls `run_tests` itself. Failures go
   back to the model as a user message, at most `verify.max_rounds` times
