@@ -29,8 +29,7 @@ export function markdownReport(info: RunInfo, results: TaskResult[]): string {
     ...(info.agents ? [`- Agents: ${info.agents}; reviewer: ${info.reviewer ?? 'auto'}`] : []),
     `- Started: ${info.startedAt}; runs per task: ${info.repeat}${info.timeoutMinutes !== undefined ? `; limit ${info.timeoutMinutes} min per task` : ''}${info.notes ? `; ${info.notes}` : ''}`,
     `- **Passed: ${passed}/${results.length} (${pct(passed, results.length)})**`,
-    `- Total time: ${minutes(results.reduce((s, r) => s + r.durationMs, 0))}; ` +
-      `tokens in/out: ${results.reduce((s, r) => s + r.inputTokens, 0)}/${results.reduce((s, r) => s + r.outputTokens, 0)}`,
+    `- Total time: ${minutes(results.reduce((s, r) => s + r.durationMs, 0))}; ${tokens(results)}`,
     '',
     '| Domain | Passed |',
     '| --- | --- |',
@@ -61,4 +60,13 @@ export function markdownReport(info: RunInfo, results: TaskResult[]): string {
     }
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** Token totals, or a note when the server reported none (llama-cpp-python's stream does not). */
+function tokens(results: TaskResult[]): string {
+  const input = results.reduce((s, r) => s + r.inputTokens, 0);
+  const output = results.reduce((s, r) => s + r.outputTokens, 0);
+  return input + output === 0
+    ? 'tokens: not reported by the server'
+    : `tokens in/out: ${input}/${output}`;
 }

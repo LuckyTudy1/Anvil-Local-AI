@@ -87,6 +87,8 @@ describe('runTask', () => {
     expect(report).toContain('**Passed: 0/1 (0%)**');
     expect(report).toContain('| game-pause-state | **fail** | done |');
     expect(report).toContain('### game-pause-state (done)');
+    // The scripted provider reports no usage, like llama-cpp-python's stream.
+    expect(report).toContain('tokens: not reported by the server');
   });
 });
 
