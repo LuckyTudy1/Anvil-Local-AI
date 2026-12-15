@@ -9,6 +9,7 @@ import { readFileTool } from './read_file.js';
 import { runCommandTool } from './run_command.js';
 import {
   detectTestCommand,
+  ranNoTests,
   runTestsTool,
   summarizeTestOutput,
   type TestCommand,
@@ -30,7 +31,7 @@ export {
   writeFileTool,
 };
 export { formatTodos, parseTodos };
-export { detectTestCommand, summarizeTestOutput, type TestCommand };
+export { detectTestCommand, ranNoTests, summarizeTestOutput, type TestCommand };
 export {
   findMatch,
   closestRegion,

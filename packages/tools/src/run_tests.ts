@@ -164,6 +164,12 @@ export const runTestsTool = defineTool({
             summary: 'timeout',
           };
         }
+        if (result.exitCode === 0 && ranNoTests(result.output)) {
+          return {
+            content: `No tests ran (${detected.command}, exit code 0): no test files were found, so nothing was checked. If the task asks for tests, add them; otherwise do not say that the tests passed.\n${output}`,
+            summary: `no tests, ${seconds}s`,
+          };
+        }
         const passed = result.exitCode === 0;
         return {
           content: `${passed ? 'Tests passed' : 'Tests FAILED'} (${detected.command}, exit code ${result.exitCode}).\n${output || '(no output)'}`,
@@ -174,3 +180,17 @@ export const runTestsTool = defineTool({
     };
   },
 });
+
+/**
+ * Whether a test runner's output says it found no tests. `node --test` and
+ * `go test` exit 0 then, and a model told "Tests passed" repeats it.
+ */
+export function ranNoTests(output: string): boolean {
+  return (
+    /^# tests 0\s*$/m.test(output) || // node --test, TAP reporter
+    /^\u2139 tests 0\s*$/m.test(output) || // node --test, spec reporter
+    /^Ran 0 tests\b/m.test(output) || // unittest
+    /\bno tests ran\b/i.test(output) || // pytest
+    (/\[no test files\]/.test(output) && !/^(ok|FAIL|---)\s/m.test(output)) // go test
+  );
+}

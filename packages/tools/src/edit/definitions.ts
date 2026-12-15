@@ -41,10 +41,42 @@ export function removedDefinitions(search: string, replace: string): string[] {
   });
 }
 
-/** How many times each name is defined. Bodiless declarations (TS overloads, `fn f();`) are not counted. */
+/** A one-line JavaScript/TypeScript import: `import a, { b, c as d } from 'x'`, `import * as e from 'x'`. */
+const IMPORT = /^\s*import\s+(?:type\s+)?(.+?)\s+from\s+['"][^'"]+['"]/;
+
+/** The local names a one-line import binds. */
+export function importedNames(line: string): string[] {
+  const clause = IMPORT.exec(line)?.[1];
+  if (clause === undefined) return [];
+  const names: string[] = [];
+  const braces = /\{([^}]*)\}/.exec(clause);
+  for (const part of braces?.[1]?.split(',') ?? []) {
+    // `b as c` binds c; `type X` binds X.
+    const name = /([A-Za-z_$][\w$]*)\s*$/.exec(part.trim())?.[1];
+    if (name) names.push(name);
+  }
+  for (const part of clause.replace(/\{[^}]*\}/, '').split(',')) {
+    const name = /^(?:\*\s+as\s+)?([A-Za-z_$][\w$]*)$/.exec(part.trim())?.[1];
+    if (name) names.push(name);
+  }
+  return names;
+}
+
+/**
+ * How many times each name is defined or imported. Bodiless declarations (TS
+ * overloads, `fn f();`) are not counted. An import counts because importing
+ * a name twice, or importing one and also defining it, is the same error in
+ * JavaScript ("Identifier has already been declared"), and tree-sitter
+ * parses both without complaint.
+ */
 function definitionCounts(text: string): Map<string, number> {
   const counts = new Map<string, number>();
   for (const line of text.split('\n')) {
+    const imported = importedNames(line);
+    if (imported.length > 0) {
+      for (const name of imported) counts.set(name, (counts.get(name) ?? 0) + 1);
+      continue;
+    }
     if (line.trimEnd().endsWith(';')) continue;
     for (const pattern of DEFINITIONS) {
       const name = pattern.exec(line)?.[1];

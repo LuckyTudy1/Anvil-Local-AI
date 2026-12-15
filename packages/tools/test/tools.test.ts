@@ -11,6 +11,7 @@ import {
   globTool,
   grepTool,
   listDirTool,
+  ranNoTests,
   readFileTool,
   runCommandTool,
   runTestsTool,
@@ -349,7 +350,7 @@ describe('edit_file deleted-definition warning', () => {
     );
     expect(result.isError).toBeFalsy();
     expect(result.content).toContain(
-      'Warning: median is now defined twice in stats.js. You probably repeated existing code in <replace>; remove the extra copy.',
+      'Warning: median is now defined or imported twice in stats.js, which is an error. You probably repeated existing code in <replace>; remove the extra copy.',
     );
     expect(result.content).toContain('Warning: stats.js now has a syntax error at line 7: }}');
 
@@ -488,5 +489,51 @@ describe('run_tests', () => {
 
     const none = await project({});
     expect((await call(runTestsTool, {}, none.ctx)).content).toMatch(/^No test command was found/);
+  });
+
+  it('does not report a run that found no tests as passing', async () => {
+    // `node --test` exits 0 when it finds no test files.
+    const { ctx } = await project(
+      { 'package.json': '{"scripts":{"test":"node --test"}}', 'src/a.js': 'export {};\n' },
+      { config: ConfigSchema.parse({ verify: { test_command: 'node --test' } }) },
+    );
+    const result = await call(runTestsTool, {}, ctx);
+    expect(result.isError).toBeFalsy();
+    expect(result.content).toMatch(/^No tests ran \(node --test, exit code 0\)/);
+    expect(result.content).toContain('do not say that the tests passed');
+
+    expect(ranNoTests('ℹ tests 0\n')).toBe(true);
+    expect(ranNoTests('?   example.com/x\t[no test files]\n')).toBe(true);
+    expect(ranNoTests('?   example.com/x\t[no test files]\nok  example.com/y\t0.1s\n')).toBe(false);
+    expect(ranNoTests('# tests 3\n# pass 3\n')).toBe(false);
+  });
+});
+
+describe('duplicate declarations', () => {
+  it('warns when an edit imports a name twice, or imports and defines it', async () => {
+    const server = "import express from 'express';\n\nconst app = express();\n";
+    const { ctx } = await project({ 'server.js': server, 'render.js': "import x from 'x';\n" });
+    const twice = await call(
+      editFileTool,
+      {
+        path: 'server.js',
+        search: 'const app = express();',
+        replace: "import express from 'express';\nconst app = express();",
+      },
+      ctx,
+    );
+    expect(twice.content).toContain('express is now defined or imported twice in server.js');
+
+    const both = await call(
+      editFileTool,
+      {
+        path: 'render.js',
+        search: "import x from 'x';",
+        replace:
+          "import x from 'x';\nimport { escapeHtml as esc, type T } from './e.js';\nfunction esc() {}",
+      },
+      ctx,
+    );
+    expect(both.content).toContain('esc is now defined or imported twice in render.js');
   });
 });

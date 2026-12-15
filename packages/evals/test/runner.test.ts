@@ -94,7 +94,7 @@ describe('runTask', () => {
 
 describe('ranNoTests', () => {
   it('recognises a test run that found nothing', () => {
-    expect(ranNoTests('ℹ tests 0\n')).toBe(false);
+    expect(ranNoTests('ℹ tests 0\n')).toBe(true);
     expect(ranNoTests('# tests 0\n# suites 0\n# pass 0\n')).toBe(true);
     expect(ranNoTests('# tests 3\n# pass 3\n')).toBe(false);
     expect(ranNoTests('\n----\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n')).toBe(true);

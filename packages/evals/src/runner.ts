@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { Agent, TurnEndReason } from '@anvil/core';
-import { runShell } from '@anvil/tools';
+import { ranNoTests, runShell } from '@anvil/tools';
+
+export { ranNoTests };
 import type { EvalTask } from './task.js';
 
 const exec = promisify(execFile);
@@ -158,13 +160,4 @@ export async function runTask(task: EvalTask, options: RunTaskOptions): Promise<
   if (options.keep) result.workDir = work;
   else await rm(work, { recursive: true, force: true });
   return result;
-}
-
-/** Whether a test runner's output says it found no tests (node --test, unittest, pytest). */
-export function ranNoTests(output: string): boolean {
-  return (
-    /^# tests 0\s*$/m.test(output) ||
-    /^Ran 0 tests\b/m.test(output) ||
-    /\bno tests ran\b/i.test(output)
-  );
 }

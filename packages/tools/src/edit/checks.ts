@@ -17,7 +17,7 @@ export async function postEditWarnings(
   if (duplicated.length > 0) {
     const names = duplicated.join(', ');
     warnings.push(
-      `Warning: ${names} ${duplicated.length === 1 ? 'is' : 'are'} now defined twice in ${rel}. You probably repeated existing code in <replace>; remove the extra copy.`,
+      `Warning: ${names} ${duplicated.length === 1 ? 'is' : 'are'} now defined or imported twice in ${rel}, which is an error. You probably repeated existing code in <replace>; remove the extra copy.`,
     );
   }
   if (ctx.checkSyntax) {
