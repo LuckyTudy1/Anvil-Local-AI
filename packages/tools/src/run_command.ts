@@ -19,9 +19,16 @@ const LONG_RUNNING: RegExp[] = [
 
 const KEEP_BYTES = 1024 * 1024;
 
-function shellFor(): { file: string; args: (command: string) => string[] } {
+function shellFor(): { file: string; args: (command: string) => string[]; verbatim?: boolean } {
   if (process.platform === 'win32') {
-    return { file: process.env.ComSpec ?? 'cmd.exe', args: (c) => ['/d', '/s', '/c', c] };
+    // As Node's own `shell: true` does: quote the whole command and pass it
+    // verbatim. Otherwise Node escapes inner quotes as \" , which cmd.exe
+    // passes on literally, and `node --test "a/**/*.js"` matches nothing.
+    return {
+      file: process.env.ComSpec ?? 'cmd.exe',
+      args: (c) => ['/d', '/s', '/c', `"${c}"`],
+      verbatim: true,
+    };
   }
   const file = existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh';
   return { file, args: (c) => ['-c', c] };
@@ -73,6 +80,7 @@ export function runShell(
       detached: process.platform !== 'win32',
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
+      windowsVerbatimArguments: shell.verbatim ?? false,
       env: {
         ...process.env,
         // Make tools non-interactive and their output plain.

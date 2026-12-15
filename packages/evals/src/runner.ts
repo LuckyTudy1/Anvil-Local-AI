@@ -147,10 +147,24 @@ export async function runTask(task: EvalTask, options: RunTaskOptions): Promise<
     timeoutMs: 120_000,
     signal: new AbortController().signal,
   });
-  result.passed = check.exitCode === 0 && !check.timedOut;
-  result.checkOutput = tail(check.output, 1500);
+  // `node --test` exits 0 when its pattern matches no files: no tests is a fail.
+  const ranNothing = ranNoTests(check.output);
+  result.passed = check.exitCode === 0 && !check.timedOut && !ranNothing;
+  result.checkOutput = tail(
+    ranNothing ? `The check ran no tests.\n${check.output}` : check.output,
+    1500,
+  );
 
   if (options.keep) result.workDir = work;
   else await rm(work, { recursive: true, force: true });
   return result;
+}
+
+/** Whether a test runner's output says it found no tests (node --test, unittest, pytest). */
+export function ranNoTests(output: string): boolean {
+  return (
+    /^# tests 0\s*$/m.test(output) ||
+    /^Ran 0 tests\b/m.test(output) ||
+    /\bno tests ran\b/i.test(output)
+  );
 }

@@ -11,7 +11,7 @@ import {
   type ScriptStep,
 } from '@anvil/core';
 import { describe, expect, it } from 'vitest';
-import { loadTasks, markdownReport, runTask } from '../src/index.js';
+import { loadTasks, markdownReport, ranNoTests, runTask } from '../src/index.js';
 
 const profile: ModelProfile = {
   contextWindow: 16_384,
@@ -87,5 +87,16 @@ describe('runTask', () => {
     expect(report).toContain('**Passed: 0/1 (0%)**');
     expect(report).toContain('| game-pause-state | **fail** | done |');
     expect(report).toContain('### game-pause-state (done)');
+  });
+});
+
+describe('ranNoTests', () => {
+  it('recognises a test run that found nothing', () => {
+    expect(ranNoTests('ℹ tests 0\n')).toBe(false);
+    expect(ranNoTests('# tests 0\n# suites 0\n# pass 0\n')).toBe(true);
+    expect(ranNoTests('# tests 3\n# pass 3\n')).toBe(false);
+    expect(ranNoTests('\n----\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n')).toBe(true);
+    expect(ranNoTests('Ran 2 tests in 0.01s\n\nOK\n')).toBe(false);
+    expect(ranNoTests('============ no tests ran in 0.01s ============')).toBe(true);
   });
 });
