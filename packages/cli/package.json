@@ -15,11 +15,15 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@anvil/core": "workspace:*",
     "@anvil/agents": "workspace:*",
-    "@anvil/providers": "workspace:*"
+    "@anvil/core": "workspace:*",
+    "@anvil/providers": "workspace:*",
+    "ink": "^8.0.0",
+    "react": "^19.3.1"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "@types/react": "^19.3.4",
+    "esbuild": "^0.28.2",
+    "ink-testing-library": "^4.0.0"
   }
 }

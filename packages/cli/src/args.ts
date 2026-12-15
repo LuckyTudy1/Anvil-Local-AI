@@ -1,19 +1,27 @@
 import { parseArgs } from 'node:util';
 import { AnvilError, BRAND } from '@anvil/core';
 
-export type Command = 'chat' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
+export type Command = 'agent' | 'chat' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
 
 export interface CliArgs {
   command: Command;
   model?: string;
   provider?: string;
   cwd: string;
+  /** Non-interactive task (-p). */
+  print?: string;
+  /** Approve every action that would otherwise ask (non-interactive runs). */
+  yes: boolean;
+  /** Write a JSONL trace of agent events to this file. */
+  trace?: string;
 }
 
 export const HELP = `${BRAND.name}: a local-first coding agent
 
 Usage:
-  ${BRAND.bin} [options]            start an interactive session in the current directory
+  ${BRAND.bin} [options]            start an interactive agent session in the current directory
+  ${BRAND.bin} -p "task" [--yes]    run one task without the UI; the answer goes to stdout
+  ${BRAND.bin} chat                 plain chat with the model, no tools
   ${BRAND.bin} models               list models on configured and detected servers
   ${BRAND.bin} doctor               show config, detected servers and the resolved model profile
   ${BRAND.bin} trust                trust this project's .anvil/config.toml (see docs/configuration.md)
@@ -22,11 +30,17 @@ Options:
   -m, --model <name>       model to use, e.g. qwen2.5-coder:14b
       --provider <id>      provider entry from config, e.g. ollama, lmstudio, llamacpp
   -C, --cwd <dir>          project directory (default: current directory)
+  -p, --print <task>       run a single task non-interactively (piped stdin is appended)
+  -y, --yes                approve actions that would ask (non-interactive runs only)
+      --trace <file>       append a JSONL log of every agent event (for debugging and evals)
   -h, --help               show this help
   -v, --version            show the version
+
+In a session: type a task and press Enter. Esc interrupts, /undo reverts the
+last turn's file changes, /help lists commands.
 `;
 
-const COMMANDS = new Set<Command>(['models', 'doctor', 'trust']);
+const COMMANDS = new Set<Command>(['chat', 'models', 'doctor', 'trust']);
 
 export function parseCliArgs(argv: string[]): CliArgs {
   let parsed;
@@ -38,6 +52,9 @@ export function parseCliArgs(argv: string[]): CliArgs {
         model: { type: 'string', short: 'm' },
         provider: { type: 'string' },
         cwd: { type: 'string', short: 'C' },
+        print: { type: 'string', short: 'p' },
+        yes: { type: 'boolean', short: 'y' },
+        trace: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -46,7 +63,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     throw new AnvilError((error as Error).message, { hint: `Run \`${BRAND.bin} --help\`.` });
   }
   const { values, positionals } = parsed;
-  let command: Command = 'chat';
+  let command: Command = 'agent';
   if (values.help) command = 'help';
   else if (values.version) command = 'version';
   else if (positionals.length > 0) {
@@ -61,6 +78,9 @@ export function parseCliArgs(argv: string[]): CliArgs {
   return {
     command,
     cwd: values.cwd ?? process.cwd(),
+    yes: values.yes ?? false,
+    ...(values.print !== undefined ? { print: values.print } : {}),
+    ...(values.trace !== undefined ? { trace: values.trace } : {}),
     ...(values.model !== undefined ? { model: values.model } : {}),
     ...(values.provider !== undefined ? { provider: values.provider } : {}),
   };

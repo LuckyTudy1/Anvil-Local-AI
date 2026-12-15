@@ -1,10 +1,16 @@
+import { fstatSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { AnvilError, BRAND, loadConfig } from '@anvil/core';
-import { HELP, parseCliArgs } from './args.js';
+import { text } from 'node:stream/consumers';
+import { AnvilError, BRAND, loadConfig, type LoadedConfig } from '@anvil/core';
+import { HELP, parseCliArgs, type CliArgs } from './args.js';
+import { plainApprover, runAgentPlain, NO_USER_ANSWER } from './commands/agent-plain.js';
 import { runChat } from './commands/chat.js';
 import { runDoctor, runModels, runTrust } from './commands/info.js';
+import { runTui } from './commands/tui.js';
 import { createLineReader } from './lines.js';
+import { createAgentSession } from './session.js';
 import { resolveModelChoice } from './setup.js';
+import { Tracer } from './trace.js';
 import { err, fmt, out } from './term.js';
 import { VERSION } from './version.js';
 
@@ -38,6 +44,8 @@ export async function main(argv: string[]): Promise<number> {
         return await runDoctor(loaded, cwd);
       case 'trust':
         return await runTrust(loaded, cwd);
+      case 'agent':
+        return await runAgent(args, loaded, cwd);
       case 'chat': {
         const input = createLineReader();
         try {
@@ -60,4 +68,59 @@ export async function main(argv: string[]): Promise<number> {
     }
     throw error;
   }
+}
+
+/** Piped or redirected stdin (not a terminal, not /dev/null or a socket). */
+function stdinHasData(): boolean {
+  if (process.stdin.isTTY) return false;
+  try {
+    const stat = fstatSync(0);
+    return stat.isFIFO() || stat.isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function runAgent(args: CliArgs, loaded: LoadedConfig, cwd: string): Promise<number> {
+  const interactive = args.print === undefined && process.stdin.isTTY && process.stdout.isTTY;
+  const info = (line: string) => err(fmt.errDim(line));
+  const tracer = args.trace !== undefined ? new Tracer(resolve(args.trace)) : undefined;
+
+  if (interactive) {
+    const input = createLineReader();
+    let choice;
+    try {
+      choice = await resolveModelChoice(loaded, {
+        ask: async (q: string) => (await input.next(q)) ?? '',
+        info,
+      });
+    } finally {
+      input.close();
+    }
+    await runTui(choice, loaded, cwd, tracer);
+    return 0;
+  }
+
+  const piped = stdinHasData() ? (await text(process.stdin)).trim() : '';
+  const task = [args.print?.trim(), piped].filter((part) => part).join('\n\n');
+  if (task === '') {
+    throw new AnvilError('No task given.', {
+      hint: `Run \`${BRAND.bin}\` in a terminal for an interactive session, or pass a task with -p "...".`,
+    });
+  }
+  const choice = await resolveModelChoice(loaded, { info });
+  const session = await createAgentSession({
+    choice,
+    config: loaded.config,
+    cwd,
+    home: loaded.home,
+    approver: plainApprover(args.yes, (line) => err(line)),
+    askUser: () => Promise.resolve(NO_USER_ANSWER),
+  });
+  info(`${choice.model} via ${choice.providerId}${args.yes ? ' · auto-approving actions' : ''}`);
+  return await runAgentPlain(session, task, {
+    autoApprove: args.yes,
+    showReasoning: loaded.config.ui.show_reasoning,
+    ...(tracer ? { tracer } : {}),
+  });
 }

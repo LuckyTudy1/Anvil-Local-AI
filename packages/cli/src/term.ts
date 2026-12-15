@@ -20,6 +20,8 @@ export const fmt = {
   errDim: (t: string) => style('dim', t, process.stderr),
   errRed: (t: string) => style('red', t, process.stderr),
   errYellow: (t: string) => style('yellow', t, process.stderr),
+  errGreen: (t: string) => style('green', t, process.stderr),
+  errBold: (t: string) => style('bold', t, process.stderr),
 };
 
 export function out(text = ''): void {

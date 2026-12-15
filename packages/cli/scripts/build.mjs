@@ -9,6 +9,25 @@ import { chmod } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * Ink loads react-devtools-core only when DEV=true and the package is
+ * installed. Marking it external would leave a top-level import in the single
+ * bundle that fails at startup, so it is replaced with an empty module.
+ */
+const stubDevtools = {
+  name: 'stub-react-devtools',
+  setup(b) {
+    b.onResolve({ filter: /^react-devtools-core$/ }, () => ({
+      path: 'react-devtools-core',
+      namespace: 'stub',
+    }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+      contents: 'export default {};',
+      loader: 'js',
+    }));
+  },
+};
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const outfile = join(root, 'dist', 'anvil.mjs');
 
@@ -21,8 +40,7 @@ await build({
   format: 'esm',
   sourcemap: 'linked',
   legalComments: 'linked',
-  // Ink loads react-devtools-core only when DEV=true; it is not a runtime dependency.
-  external: ['react-devtools-core'],
+  plugins: [stubDevtools],
   // Bundled CommonJS dependencies call require(); give ESM output a real one.
   banner: {
     js: "import { createRequire as __anvilCreateRequire } from 'node:module';\nconst require = __anvilCreateRequire(import.meta.url);",

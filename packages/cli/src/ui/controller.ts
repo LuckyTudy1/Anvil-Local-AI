@@ -1,0 +1,476 @@
+import {
+  errorMessage,
+  type AgentEvent,
+  type ApprovalAnswer,
+  type ApprovalRequest,
+  type ToolCall,
+  type ToolResult,
+  type ToolStatus,
+} from '@anvil/core';
+import type { AgentSession } from '../session.js';
+import type { Tracer } from '../trace.js';
+import { describeCall, formatTokens, turnEndText } from './format.js';
+
+/**
+ * UI state machine for the interactive session, kept free of React so it can
+ * be tested directly. The Ink components only render snapshots of this state
+ * and forward key presses.
+ *
+ * Transcript entries flow through two lists: `live` holds entries that can
+ * still change (streaming text, running tools); once an entry and everything
+ * before it is final it moves to `done`, which the UI prints once into the
+ * terminal's scrollback (Ink <Static>).
+ */
+
+export type Entry =
+  | { id: number; kind: 'user'; text: string; guidance?: boolean }
+  | { id: number; kind: 'assistant'; text: string; final: boolean }
+  | { id: number; kind: 'reasoning'; text: string; final: boolean }
+  | {
+      id: number;
+      kind: 'tool';
+      call: ToolCall;
+      output: string;
+      status: 'pending' | 'running' | ToolStatus;
+      result?: ToolResult;
+    }
+  | { id: number; kind: 'notice'; level: 'info' | 'warn' | 'error'; text: string }
+  | { id: number; kind: 'help'; lines: string[] };
+
+/** An entry before it gets its id. (Omit<> on a union is not distributive.) */
+export type NewEntry = Entry extends infer E ? (E extends Entry ? Omit<E, 'id'> : never) : never;
+
+export interface UiState {
+  done: Entry[];
+  live: Entry[];
+  running: boolean;
+  approval?: ApprovalRequest;
+  question?: string;
+  /** Show full tool output and diffs instead of the clipped view. */
+  verbose: boolean;
+  contextTokens: number;
+  contextEstimated: boolean;
+  step: number;
+  exiting: boolean;
+}
+
+export const COMMANDS: Array<[string, string]> = [
+  ['/help', 'show commands and keys'],
+  ['/undo', 'restore files to before the last turn that changed them'],
+  ['/clear', 'start a new conversation (files are not touched)'],
+  ['/context', 'show how full the context window is (alias /cost)'],
+  ['/model', 'show the model and its profile'],
+  ['/verbose', 'toggle full tool output (also Ctrl+O)'],
+  ['/exit', 'quit (also Ctrl+D, or Ctrl+C twice)'],
+];
+
+export const KEYS: Array<[string, string]> = [
+  ['Enter', 'send; while the agent works, sends guidance it reads before its next step'],
+  ['Esc', 'interrupt the agent'],
+  ['Ctrl+O', 'toggle full tool output'],
+  ['↑ / ↓', 'input history'],
+  ['\\ + Enter', 'new line'],
+];
+
+export class UiController {
+  private state: UiState;
+  private readonly listeners = new Set<() => void>();
+  private nextId = 1;
+  private abort?: AbortController;
+  private resolveApproval?: (answer: ApprovalAnswer) => void;
+  private resolveQuestion?: (answer: string) => void;
+  private pendingNotes: string[] = [];
+  private turnPromise?: Promise<void>;
+
+  constructor(
+    private readonly session: AgentSession,
+    private readonly tracer?: Tracer,
+  ) {
+    this.state = {
+      done: [],
+      live: [],
+      running: false,
+      verbose: false,
+      contextTokens: 0,
+      contextEstimated: true,
+      step: 0,
+      exiting: false,
+    };
+  }
+
+  // --- store interface (useSyncExternalStore) ---
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getState = (): UiState => this.state;
+
+  private set(patch: Partial<UiState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  get model(): string {
+    return this.session.choice.model;
+  }
+
+  get contextWindow(): number {
+    return this.session.choice.profile.contextWindow;
+  }
+
+  // --- callbacks handed to the agent ---
+
+  approver = (request: ApprovalRequest): Promise<ApprovalAnswer> =>
+    new Promise((resolve) => {
+      this.resolveApproval = resolve;
+      this.set({ approval: request });
+    });
+
+  askUser = (question: string): Promise<string> =>
+    new Promise((resolve) => {
+      this.resolveQuestion = resolve;
+      this.set({ question });
+    });
+
+  answerApproval(answer: ApprovalAnswer): void {
+    const resolve = this.resolveApproval;
+    if (!resolve) return;
+    this.resolveApproval = undefined;
+    this.set({ approval: undefined });
+    resolve(answer);
+  }
+
+  // --- user actions ---
+
+  /** Text submitted from the input box. Returns false if it was not accepted. */
+  submit(raw: string): boolean {
+    const text = raw.trim();
+    if (this.resolveQuestion) {
+      const resolve = this.resolveQuestion;
+      this.resolveQuestion = undefined;
+      this.push({ kind: 'user', text: text || '(no answer)' });
+      this.set({ question: undefined });
+      resolve(text || '(The user did not answer.)');
+      return true;
+    }
+    if (text === '') return false;
+    if (text.startsWith('/')) return this.command(text);
+    if (this.state.running) {
+      this.session.agent.inject(text);
+      this.push({ kind: 'user', text, guidance: true });
+      return true;
+    }
+    this.turnPromise = this.runTurn(text);
+    return true;
+  }
+
+  interrupt(): void {
+    if (!this.state.running) return;
+    this.abort?.abort();
+    this.answerApproval({ kind: 'no' });
+    if (this.resolveQuestion) {
+      const resolve = this.resolveQuestion;
+      this.resolveQuestion = undefined;
+      this.set({ question: undefined });
+      resolve('(The user interrupted instead of answering.)');
+    }
+  }
+
+  /** Print informational lines (e.g. the startup banner). */
+  showLines(lines: string[]): void {
+    this.push({ kind: 'help', lines });
+  }
+
+  toggleVerbose(): void {
+    this.set({ verbose: !this.state.verbose });
+    this.notice('info', this.state.verbose ? 'Full tool output on.' : 'Full tool output off.');
+  }
+
+  exit(): void {
+    this.interrupt();
+    this.set({ exiting: true });
+  }
+
+  /** Resolves when the current turn (if any) has finished. */
+  async idle(): Promise<void> {
+    await this.turnPromise;
+  }
+
+  // --- slash commands ---
+
+  private command(text: string): boolean {
+    const [name] = text.split(/\s+/, 1);
+    const busy = (): boolean => {
+      this.notice('warn', `${name} is not available while the agent is working. Press Esc first.`);
+      return false;
+    };
+    switch (name) {
+      case '/help':
+      case '/?':
+        this.push({
+          kind: 'help',
+          lines: [
+            ...COMMANDS.map(([c, d]) => `${c.padEnd(10)} ${d}`),
+            '',
+            ...KEYS.map(([k, d]) => `${k.padEnd(10)} ${d}`),
+          ],
+        });
+        return true;
+      case '/exit':
+      case '/quit':
+        this.exit();
+        return true;
+      case '/verbose':
+        this.toggleVerbose();
+        return true;
+      case '/model': {
+        const p = this.session.choice.profile;
+        this.notice(
+          'info',
+          `${this.session.choice.model} via ${this.session.choice.providerId}: context ${p.contextWindow}, ` +
+            `max output ${p.maxOutputTokens}, temperature ${p.temperature}, tools ${p.toolMode}, tier ${p.tier}`,
+        );
+        return true;
+      }
+      case '/context':
+      case '/cost':
+      case '/tokens': {
+        const used = this.state.contextTokens;
+        const pct = Math.round((used / this.contextWindow) * 100);
+        const est = this.state.contextEstimated ? ' (estimated)' : '';
+        this.notice(
+          'info',
+          `Context: ${formatTokens(used)} of ${formatTokens(this.contextWindow)} tokens (${pct}%)${est}, ` +
+            `${this.session.agent.messages.length} messages. Local models cost nothing per token.`,
+        );
+        return true;
+      }
+      case '/clear':
+        if (this.state.running) return busy();
+        this.session.agent.clear();
+        this.pendingNotes = [];
+        this.set({ contextTokens: 0, step: 0 });
+        this.notice(
+          'info',
+          'Started a new conversation. Your files are unchanged; use /undo to revert edits.',
+        );
+        return true;
+      case '/undo':
+        if (this.state.running) return busy();
+        void this.undo();
+        return true;
+      default:
+        this.notice('warn', `Unknown command ${name}. Type /help for the list.`);
+        return false;
+    }
+  }
+
+  private async undo(): Promise<void> {
+    const store = this.session.checkpoints;
+    const last = this.session.agent.turnCheckpoints.at(-1);
+    if (!store) {
+      this.notice('warn', 'Checkpoints are disabled in your config, so there is nothing to undo.');
+      return;
+    }
+    if (!last) {
+      this.notice('info', 'Nothing to undo: no turn in this session has changed files.');
+      return;
+    }
+    try {
+      const changed = await store.changedSince(last.checkpoint.id);
+      await store.restore(last.checkpoint.id);
+      this.session.agent.turnCheckpoints.pop();
+      // Restored files no longer match what the model read.
+      this.session.agent.session.filesRead.clear();
+      const files = changed.length > 0 ? changed.join(', ') : 'no files had changed';
+      this.pendingNotes.push(
+        `The user undid the file changes from their request "${oneLineQuote(last.prompt)}" (restored: ${files}). Read files again before editing them.`,
+      );
+      this.notice('info', `Restored files to before "${oneLineQuote(last.prompt)}": ${files}.`);
+    } catch (error) {
+      this.notice('error', `Undo failed: ${errorMessage(error)}`);
+    }
+  }
+
+  // --- running a turn ---
+
+  private async runTurn(text: string): Promise<void> {
+    this.push({ kind: 'user', text });
+    const notes = this.pendingNotes.splice(0);
+    const input =
+      notes.length > 0 ? `${notes.map((n) => `[Note: ${n}]`).join('\n')}\n\n${text}` : text;
+    this.abort = new AbortController();
+    this.set({ running: true, step: 0 });
+    try {
+      for await (const event of this.session.agent.run(input, this.abort.signal)) {
+        this.tracer?.event(event);
+        this.apply(event);
+      }
+    } catch (error) {
+      this.notice('error', errorMessage(error));
+    } finally {
+      this.tracer?.turnEnd(this.session.agent.messages);
+      this.finalizeAll();
+      this.abort = undefined;
+      this.set({ running: false, approval: undefined, question: undefined });
+    }
+  }
+
+  apply(event: AgentEvent): void {
+    switch (event.type) {
+      case 'step_start':
+        this.closeStreams();
+        this.set({ step: event.step });
+        break;
+      case 'text':
+        this.appendStream('assistant', event.delta);
+        break;
+      case 'reasoning':
+        this.appendStream('reasoning', event.delta);
+        break;
+      case 'tool_call':
+        this.closeStreams();
+        this.push({ kind: 'tool', call: event.call, output: '', status: 'pending' });
+        break;
+      case 'tool_output':
+        this.updateTool(event.callId, (e) => ({
+          ...e,
+          status: 'running',
+          output: e.output + event.chunk,
+        }));
+        break;
+      case 'tool_result':
+        this.closeStreams();
+        if (!this.findTool(event.call.id)) {
+          // Not announced while streaming (e.g. a skipped call): show it now.
+          this.push({ kind: 'tool', call: event.call, output: '', status: 'pending' });
+        }
+        this.updateTool(event.call.id, (e) => ({
+          ...e,
+          status: event.status,
+          result: event.result,
+        }));
+        break;
+      case 'checkpoint':
+        break; // shown via /undo; a line per turn would be noise
+      case 'notice':
+        this.notice(event.level, event.message);
+        break;
+      case 'usage':
+        break;
+      case 'context':
+        this.set({ contextTokens: event.tokens, contextEstimated: event.estimated });
+        break;
+      case 'turn_end': {
+        this.closeStreams();
+        const message = turnEndText(event.reason, event.message);
+        if (message) this.notice(event.reason === 'aborted' ? 'info' : 'warn', message);
+        break;
+      }
+    }
+  }
+
+  // --- entry bookkeeping ---
+
+  private push(entry: NewEntry): void {
+    const full: Entry = { ...entry, id: this.nextId++ };
+    this.set({ live: [...this.state.live, full] });
+    this.flush();
+  }
+
+  private notice(level: 'info' | 'warn' | 'error', text: string): void {
+    this.push({ kind: 'notice', level, text });
+  }
+
+  private appendStream(kind: 'assistant' | 'reasoning', delta: string): void {
+    const live = this.state.live;
+    const last = live.at(-1);
+    if (last && last.kind === kind && !last.final) {
+      this.set({ live: [...live.slice(0, -1), { ...last, text: last.text + delta }] });
+      return;
+    }
+    if (kind === 'assistant') this.closeStreams();
+    if (kind === 'assistant' && delta.trim() === '') return; // no empty bubbles
+    this.push({
+      kind,
+      text: kind === 'assistant' ? delta.replace(/^\s+/, '') : delta,
+      final: false,
+    });
+  }
+
+  /** Mark open text and reasoning blocks as complete. */
+  private closeStreams(): void {
+    let changed = false;
+    const live = this.state.live.map((e) => {
+      if ((e.kind === 'assistant' || e.kind === 'reasoning') && !e.final) {
+        changed = true;
+        return { ...e, text: e.text.trimEnd(), final: true };
+      }
+      return e;
+    });
+    if (!changed) return;
+    this.set({
+      live: live.filter(
+        (e) => !((e.kind === 'assistant' || e.kind === 'reasoning') && e.text === ''),
+      ),
+    });
+    this.flush();
+  }
+
+  private findTool(callId: string): Entry | undefined {
+    return this.state.live.find((e) => e.kind === 'tool' && e.call.id === callId);
+  }
+
+  private updateTool(
+    callId: string,
+    update: (entry: Extract<Entry, { kind: 'tool' }>) => Entry,
+  ): void {
+    this.set({
+      live: this.state.live.map((e) => (e.kind === 'tool' && e.call.id === callId ? update(e) : e)),
+    });
+    this.flush();
+  }
+
+  /** Move leading entries that can no longer change to `done`. */
+  private flush(): void {
+    const live = this.state.live;
+    let i = 0;
+    while (i < live.length && isFinal(live[i]!)) i++;
+    if (i === 0) return;
+    this.set({ done: [...this.state.done, ...live.slice(0, i)], live: live.slice(i) });
+  }
+
+  private finalizeAll(): void {
+    this.closeStreams();
+    const live = this.state.live.map((e) =>
+      e.kind === 'tool' && (e.status === 'pending' || e.status === 'running')
+        ? { ...e, status: 'skipped' as const }
+        : e,
+    );
+    this.set({ done: [...this.state.done, ...live], live: [] });
+  }
+
+  /** For tests and the plain printer: a short description of a tool entry. */
+  static describe(entry: Extract<Entry, { kind: 'tool' }>): string {
+    return describeCall(entry.call);
+  }
+}
+
+function isFinal(entry: Entry): boolean {
+  switch (entry.kind) {
+    case 'assistant':
+    case 'reasoning':
+      return entry.final;
+    case 'tool':
+      return entry.status !== 'pending' && entry.status !== 'running';
+    default:
+      return true;
+  }
+}
+
+function oneLineQuote(text: string): string {
+  const line = text.trim().split('\n')[0] ?? '';
+  return line.length > 60 ? `${line.slice(0, 59)}…` : line;
+}
