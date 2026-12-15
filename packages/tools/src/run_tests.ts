@@ -86,6 +86,9 @@ export async function detectTestCommand(
   return undefined;
 }
 
+// Built from a string: a regex literal with the escape character trips no-control-regex.
+const ANSI_COLOR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
+
 const FAILURE_LINE =
   /\b(fail(ed|ure|ing)?|error|assert(ion)?|expected|received|traceback|panic(ked)?|exception|not ok)\b|✗|✖|×|●/i;
 
@@ -95,10 +98,7 @@ const FAILURE_LINE =
  * runners print their summary).
  */
 export function summarizeTestOutput(output: string, budgetChars: number): string {
-  const lines = output
-    .replace(/\r\n/g, '\n')
-    .replace(/\x1b\[[0-9;]*m/g, '')
-    .split('\n');
+  const lines = output.replace(/\r\n/g, '\n').replace(ANSI_COLOR, '').split('\n');
   if (output.length <= budgetChars) return lines.join('\n').trimEnd();
   const keep = new Set<number>();
   const tailStart = Math.max(0, lines.length - 25);

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Message } from './model.js';
+import type * as Sqlite from 'node:sqlite';
 
 /**
  * Saved conversations (`anvil --continue`, `anvil --resume`), in one SQLite
@@ -67,13 +68,13 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 const SCHEMA_VERSION = 1;
 
 /** Load node:sqlite without its one-time ExperimentalWarning on stderr. */
-async function loadSqlite(): Promise<typeof import('node:sqlite')> {
-  const original = process.emitWarning;
-  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+async function loadSqlite(): Promise<typeof Sqlite> {
+  const original = process.emitWarning.bind(process);
+  process.emitWarning = (warning: string | Error, ...rest: unknown[]) => {
     const text = typeof warning === 'string' ? warning : warning.message;
     if (/SQLite is an experimental feature/.test(text)) return;
-    (original as (...args: unknown[]) => void).call(process, warning, ...rest);
-  }) as typeof process.emitWarning;
+    (original as (...args: unknown[]) => void)(warning, ...rest);
+  };
   try {
     return await import('node:sqlite');
   } finally {
