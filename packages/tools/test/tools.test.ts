@@ -388,11 +388,44 @@ describe('edit_file repeated tail', () => {
     expect(result.content).not.toContain('defined twice');
   });
 
-  it('leaves edits alone when the repeated lines do not duplicate a definition', async () => {
+  it('keeps one copy of re-pasted lines after an anchor line (run 8)', async () => {
+    const tests =
+      "test('mean', () => {\n  assert.equal(mean([1, 2]), 1.5);\n});\n\ntest('median', () => {\n  assert.equal(median([3, 1, 2]), 2);\n  assert.equal(median([4, 1, 3, 2]), 2.5);\n});\n";
+    const modeTest = "test('mode', () => {\n  assert.equal(mode([1, 1, 2]), 1);\n});";
+    const { root, ctx } = await project({ 'stats.test.js': tests });
+    const result = await call(
+      editFileTool,
+      {
+        path: 'stats.test.js',
+        search: "test('median', () => {",
+        replace: `test('median', () => {\n  assert.equal(median([3, 1, 2]), 2);\n  assert.equal(median([4, 1, 3, 2]), 2.5);\n});\n\n${modeTest}`,
+      },
+      ctx,
+    );
+    expect(await readFile(join(root, 'stats.test.js'), 'utf8')).toBe(`${tests}\n${modeTest}\n`);
+    expect(result.content).toMatch(/kept one copy of those lines instead of two/);
+
+    // New code between the anchor and the re-pasted lines.
+    const second = await project({ 'a.js': 'function f() {\n  one();\n  two();\n}\n' });
+    await call(
+      editFileTool,
+      {
+        path: 'a.js',
+        search: 'function f() {',
+        replace: 'function f() {\n  zero();\n  one();\n  two();\n}',
+      },
+      second.ctx,
+    );
+    expect(await readFile(join(second.root, 'a.js'), 'utf8')).toBe(
+      'function f() {\n  zero();\n  one();\n  two();\n}\n',
+    );
+  });
+
+  it('leaves edits alone when <replace> does not start with the search text', async () => {
     const { root, ctx } = await project({ 'a.txt': 'x\nline one\nline two\n' });
-    await call(editFileTool, { path: 'a.txt', search: 'x', replace: 'x\nline one\nline two' }, ctx);
+    await call(editFileTool, { path: 'a.txt', search: 'x', replace: 'y\nline one\nline two' }, ctx);
     expect(await readFile(join(root, 'a.txt'), 'utf8')).toBe(
-      'x\nline one\nline two\nline one\nline two\n',
+      'y\nline one\nline two\nline one\nline two\n',
     );
   });
 });

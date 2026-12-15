@@ -90,7 +90,7 @@ export const editFileTool = defineTool({
         ? ` Note: this edit deleted ${removed.join(', ')}. If you meant to keep ${removed.length === 1 ? 'it' : 'them'}, add ${removed.length === 1 ? 'it' : 'them'} back now.`
         : '';
     const absorbedNote = absorbed
-      ? ` Note: <replace> repeated ${absorbed.lines} lines that already follow the <search> text, so Anvil kept one copy of ${absorbed.names.join(', ')} instead of two. Next time put only the <search> text and the new code in <replace>.`
+      ? ` Note: <replace> repeated ${absorbed.lines} lines that already follow the <search> text, so Anvil kept one copy of ${absorbed.what} instead of two. Next time put only the <search> text and the new code in <replace>.`
       : '';
 
     return {
