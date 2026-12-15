@@ -30,6 +30,9 @@ Items move here instead of becoming `TODO` comments in shipped code.
   needs them.
 - **Plugin hooks** into the agent loop (D-025), when an eval shows a need.
 - **`reasoning_effort` for OpenAI reasoning models**, gated by profile.
+- **Check final answers against the turn's tool results** (M3 run 9): an
+  answer saying a file "did not exist" right after a tool said it does, or
+  "tests passed" when they did not run.
 - **A long-lived sandbox container** (D-027): one container per session with
   `docker exec`, so packages installed outside the project survive and
   commands start faster. It needs a reliable way to kill one command's
