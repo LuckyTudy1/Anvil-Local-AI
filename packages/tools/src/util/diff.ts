@@ -21,5 +21,7 @@ export function fileDiff(path: string, before: string | undefined, after: string
 }
 
 export function diffStat(diff: FileDiff): string {
-  return diff.isNew ? `new file, ${diff.added} lines` : `+${diff.added} -${diff.removed}`;
+  return diff.isNew
+    ? `new file, ${diff.added} line${diff.added === 1 ? '' : 's'}`
+    : `+${diff.added} -${diff.removed}`;
 }

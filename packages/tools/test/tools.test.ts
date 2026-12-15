@@ -186,7 +186,7 @@ describe('write_file', () => {
   it('creates new files and folders, adding a final newline', async () => {
     const { ctx, root } = await project({});
     const result = await call(writeFileTool, { path: 'src/new/x.ts', content: 'export {}' }, ctx);
-    expect(result.content).toBe('Created src/new/x.ts (new file, 1 lines).');
+    expect(result.content).toBe('Created src/new/x.ts (new file, 1 line).');
     expect(await readFile(join(root, 'src/new/x.ts'), 'utf8')).toBe('export {}\n');
   });
 
