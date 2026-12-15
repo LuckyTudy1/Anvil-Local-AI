@@ -23,7 +23,7 @@ After that, it needs contributor consent.
 `packages/core/src/brand.ts`.
 **Why:** The brief calls the name a placeholder. **Collision:** Foundry
 (Ethereum tooling) ships a widely installed `anvil` binary. Two `anvil`s on
-`PATH` will bite users. This is flagged as a pre-release blocker in ROADMAP.md.
+`PATH` will bite users. Settled for 0.1.0 by D-029: the name stays.
 
 ### D-003 · `node:sqlite` instead of `better-sqlite3`
 
@@ -476,5 +476,25 @@ A draft release lets a person look before anything is published.
   postject step per platform, and cannot cross-compile.
 - Shipping the bundle plus a `wasm/` folder in an archive: it is smaller,
   but breaks when the files get separated, and still needs Node 22.13+.
-- Publishing to npm: still planned, once the project has its final name
-  (D-002).
+- Publishing to npm: still planned (D-029 picks the package name).
+
+### D-029 · The name stays "Anvil" for 0.1.0, the collision is documented
+
+**Decision:** Release 0.1.0 as Anvil with the command `anvil`. The README's
+install steps say what to do when Foundry's `anvil` is installed too:
+install the executable under another name, such as `anvil-ai`. An npm
+package, when there is one, is named `anvil-local-ai` after the repository.
+
+**Why:** D-002 left the name open as the brief's placeholder. The owner has
+since named the repository Anvil-Local-AI, which settles the product name.
+What is left is the command name. Foundry users are a small part of the
+audience, the executable is a single file that can be installed under any
+name, and every spelling is still derived from `brand.ts`, so a later rename
+stays a one-file change plus the docs.
+
+**Alternatives:**
+
+- Rename the command now (for example `anvil-ai`): every user types the
+  longer name to avoid a clash that only some of them have.
+- Keep the release blocked until a new name is chosen: nobody could install
+  a binary in the meantime.

@@ -6,7 +6,7 @@ breaks, and reports back. It runs against models on **your own machine** by
 default, through Ollama, LM Studio, llama.cpp or vLLM. You need no API key and
 no code leaves the machine.
 
-> **Status: pre-release (0.1.0).** Milestone progress is tracked in
+> **Status: 0.1.0, the first release.** Milestone progress is tracked in
 > [docs/ROADMAP.md](docs/ROADMAP.md), and per-milestone reports are in
 > [docs/milestones/](docs/milestones/). The architecture is described in
 > [docs/DESIGN.md](docs/DESIGN.md).
@@ -36,9 +36,11 @@ You need a model. A local server is the default: Ollama is the easiest.
 
 ```bash
 # 1. Anvil. Release binaries need nothing else installed:
-#    download anvil-<os>-<arch> from the Releases page, make it executable,
-#    and put it on your PATH as `anvil`. Or build from source (Node 22.13+):
-git clone <this repo> anvil && cd anvil
+#    download anvil-<os>-<arch> from the Releases page
+#    (https://github.com/LuckyTudy1/Anvil-Local-AI/releases), make it
+#    executable, and put it on your PATH as `anvil`.
+#    Or build from source (Node 22.13+):
+git clone https://github.com/LuckyTudy1/Anvil-Local-AI.git anvil && cd anvil
 corepack enable && pnpm install && pnpm build
 alias anvil="node $PWD/packages/cli/dist/anvil.mjs"
 
@@ -58,6 +60,10 @@ instead. `anvil doctor` shows what Anvil can see.
 
 On macOS, a downloaded binary is quarantined until you clear it:
 `xattr -d com.apple.quarantine anvil`.
+
+If you use Foundry, it has an `anvil` command too. Install Anvil under
+another name, such as `anvil-ai`, so both work: the executable is a single
+file and runs under any name.
 
 ## Using it
 

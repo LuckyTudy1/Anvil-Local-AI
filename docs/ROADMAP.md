@@ -3,23 +3,21 @@
 Milestones come from the original brief. Each one ends with something that runs
 end-to-end and a report in `docs/milestones/`.
 
-| Milestone               | Scope                                                                     | Status                                |
-| ----------------------- | ------------------------------------------------------------------------- | ------------------------------------- |
-| M0 Foundations          | monorepo, config, providers, streaming chat CLI, CI                       | done: `M0.md`                         |
-| M1 Single agent         | loop, file/edit/shell tools, permissions, checkpoints, TUI, text protocol | done: `M1.md`                         |
-| M2 Context              | tree-sitter index, repo map, symbol tools, compaction, sessions           | done: `M2.md`                         |
-| M3 Verification + evals | test runner, verify loop, loop guard, plan mode, headless, 20 evals       | done: `M3.md`                         |
-| M4 Multi-agent          | orchestrator, specialists, reviewer, delegate                             | done: `M4.md`                         |
-| M5 Extensibility        | skills, MCP client, plugin API, hosted providers                          | done: `M5.md`                         |
-| M6 Release              | Docker sandbox, single binaries, setup wizard, docs site                  | done: `M6.md` (not tagged, see below) |
+| Milestone               | Scope                                                                     | Status                       |
+| ----------------------- | ------------------------------------------------------------------------- | ---------------------------- |
+| M0 Foundations          | monorepo, config, providers, streaming chat CLI, CI                       | done: `M0.md`                |
+| M1 Single agent         | loop, file/edit/shell tools, permissions, checkpoints, TUI, text protocol | done: `M1.md`                |
+| M2 Context              | tree-sitter index, repo map, symbol tools, compaction, sessions           | done: `M2.md`                |
+| M3 Verification + evals | test runner, verify loop, loop guard, plan mode, headless, 20 evals       | done: `M3.md`                |
+| M4 Multi-agent          | orchestrator, specialists, reviewer, delegate                             | done: `M4.md`                |
+| M5 Extensibility        | skills, MCP client, plugin API, hosted providers                          | done: `M5.md`                |
+| M6 Release              | Docker sandbox, single binaries, setup wizard, docs site                  | done: `M6.md`, tagged v0.1.0 |
 
 ## Deferred / open issues
 
 Items move here instead of becoming `TODO` comments in shipped code.
 
-- **Pre-release blocker: final project name.** `anvil` collides with Foundry's
-  binary (see D-002). Until it is decided: no tag, no npm package.
-- **npm package** (`npx <name>`), once the name is final.
+- **npm package** (`npx anvil-local-ai`, D-029).
 - **Code signing** of the macOS and Windows executables, so Gatekeeper and
   SmartScreen do not warn.
 - **Embeddings for semantic search** (D-011). Add only when evals show retrieval

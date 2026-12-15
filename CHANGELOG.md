@@ -3,10 +3,9 @@
 All notable changes. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-15)
 
-The first release. Before it is tagged, the project needs its final name:
-`anvil` collides with Foundry's binary (docs/ROADMAP.md, D-002).
+The first release.
 
 ### Agent
 

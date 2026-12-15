@@ -94,5 +94,8 @@ jobs:
           awk -v v="${GITHUB_REF_NAME#v}" '
             /^## / { if (found) exit; if (index($0, v)) { found = 1; next } }
             found' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" bin/* \
+          # 0.x versions are marked as pre-releases.
+          pre=""
+          case "$GITHUB_REF_NAME" in v0.*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" bin/* $pre \
             --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
