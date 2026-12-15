@@ -39,7 +39,10 @@ export type AgentEvent =
   | { type: 'tool_result'; call: ToolCall; result: ToolResult; status: ToolStatus }
   | { type: 'checkpoint'; checkpoint: Checkpoint }
   | { type: 'notice'; level: 'info' | 'warn'; message: string }
-  | { type: 'usage'; usage: Usage; contextTokens: number; contextWindow: number }
+  /** Token counts reported by the server for one model call. */
+  | { type: 'usage'; usage: Usage }
+  /** Prompt size after each model call; estimated when the server reports no usage. */
+  | { type: 'context'; tokens: number; window: number; estimated: boolean }
   | { type: 'turn_end'; reason: TurnEndReason; message?: string };
 
 export interface AgentOptions {
@@ -69,6 +72,40 @@ const ACTION_ANNOUNCED =
   /(\b(I('ll| will| am going to)|let me|let's|now I('ll| will)|next,? I('ll| will))\b[^.!?\n]{0,120}[.:]?\s*$)|:\s*$/i;
 const MAX_NUDGES = 2;
 
+/** A final answer that says files were changed. */
+const CLAIMS_CHANGES =
+  /\b(I('ve| have)|has been|have been|was|were)\s+(successfully\s+)?(added|updated|modified|changed|created|written|implemented|fixed|refactored|removed)\b|^\s*[-*]?\s*(Added|Updated|Modified|Changed|Created|Wrote|Implemented|Fixed|Refactored)\b/im;
+/** A fenced code block of at least two lines. */
+const CODE_BLOCK = /```[^\n]*\n[^\n]*\n[\s\S]*?```/;
+const QUESTION =
+  /^(how|what|why|when|where|which|who|can|could|should|would|is|are|does|do|explain)\b|\?\s*$/i;
+const CHANGE_REQUEST =
+  /\b(add|implement|fix|create|write|update|change|refactor|rename|remove|delete|make|build|convert|replace|move)\b/i;
+
+/**
+ * Weak models often answer a change request with code in the reply, or claim
+ * changes they never made. Returns a correction, or undefined if the answer
+ * looks honest.
+ */
+export function unappliedChangeNudge(
+  request: string,
+  answer: string,
+  filesChanged: number,
+): string | undefined {
+  if (filesChanged > 0) return undefined;
+  const claims = CLAIMS_CHANGES.test(answer);
+  const wantsChange = CHANGE_REQUEST.test(request) && !QUESTION.test(request.trim());
+  const codeInstead = wantsChange && CODE_BLOCK.test(answer);
+  if (!claims && !codeInstead) return undefined;
+  return [
+    claims
+      ? 'Your answer says files were changed, but no file was changed in this task.'
+      : 'You wrote code in your reply, but no file was changed. Code in a reply is not saved.',
+    'Apply the change now with edit_file (or write_file for a new file), then check it.',
+    'If no change is needed, say so plainly instead.',
+  ].join(' ');
+}
+
 function defaultExample(call: { name: string; arguments: Record<string, unknown> }): string {
   return JSON.stringify({ name: call.name, arguments: call.arguments });
 }
@@ -84,6 +121,8 @@ export class Agent {
   private turn = 0;
   /** Prompt tokens of the last request, as reported by the server or estimated. */
   lastContextTokens = 0;
+  /** Files changed by tools in the current turn. */
+  private filesChanged = 0;
 
   constructor(private readonly options: AgentOptions) {
     this.messages = [{ role: 'system', content: options.systemPrompt }];
@@ -108,6 +147,7 @@ export class Agent {
 
   async *run(input: string, signal: AbortSignal): AsyncGenerator<AgentEvent> {
     this.turn++;
+    this.filesChanged = 0;
     this.messages.push({ role: 'user', content: input });
     const guard = new LoopGuard();
     const maxSteps = this.options.config.agent.max_steps;
@@ -155,8 +195,13 @@ export class Agent {
       const calls: ToolCall[] = [];
       const callErrors: Array<{ raw: string; error: string }> = [];
       let stopReason = 'end_turn';
+      let reportedTokens = 0;
+      // In text mode, prose after a finished tool call is the model guessing
+      // what the tool will return. End the reply there and run the calls.
+      // Leaving the loop closes the stream, so the server stops generating.
+      const cutAfterCalls = this.options.profile.toolMode === 'text';
       try {
-        for await (const event of this.options.provider.chat(
+        stream: for await (const event of this.options.provider.chat(
           {
             model: this.options.model,
             messages: fitted.messages,
@@ -167,6 +212,7 @@ export class Agent {
         )) {
           switch (event.type) {
             case 'text':
+              if (cutAfterCalls && calls.length > 0 && event.delta.trim() !== '') break stream;
               text += event.delta;
               yield event;
               break;
@@ -183,16 +229,9 @@ export class Agent {
             case 'usage':
               if (event.usage.inputTokens > 0) {
                 this.counter.calibrate(fitted.estimatedTokens, event.usage.inputTokens);
-                this.lastContextTokens = event.usage.inputTokens;
-              } else {
-                this.lastContextTokens = fitted.estimatedTokens;
+                reportedTokens = event.usage.inputTokens;
               }
-              yield {
-                type: 'usage',
-                usage: event.usage,
-                contextTokens: this.lastContextTokens,
-                contextWindow: this.options.profile.contextWindow,
-              };
+              yield { type: 'usage', usage: event.usage };
               break;
             case 'done':
               stopReason = event.stopReason;
@@ -212,7 +251,13 @@ export class Agent {
         yield { type: 'turn_end', reason: 'error', message: errorMessage(error) };
         return;
       }
-      if (this.lastContextTokens === 0) this.lastContextTokens = fitted.estimatedTokens;
+      this.lastContextTokens = reportedTokens > 0 ? reportedTokens : fitted.estimatedTokens;
+      yield {
+        type: 'context',
+        tokens: this.lastContextTokens,
+        window: this.options.profile.contextWindow,
+        estimated: reportedTokens === 0,
+      };
 
       if (stopReason === 'aborted') {
         if (text.length > 0)
@@ -276,6 +321,18 @@ export class Agent {
                 ? 'Your reply was empty. Continue the task: call a tool, or give your final answer.'
                 : 'You described what you will do but did not call a tool. Call the tool now. If the task is finished, give your final summary instead.',
           });
+          continue;
+        }
+        const correction =
+          nudges < MAX_NUDGES ? unappliedChangeNudge(input, trimmed, this.filesChanged) : undefined;
+        if (correction) {
+          nudges++;
+          yield {
+            type: 'notice',
+            level: 'warn',
+            message: 'No file was changed yet; asking the model to apply its change.',
+          };
+          this.messages.push({ role: 'user', content: correction });
           continue;
         }
         yield { type: 'turn_end', reason: 'done' };
@@ -420,6 +477,10 @@ export class Agent {
         reason: decision.reason,
         permissionKey: key,
       });
+      if (signal.aborted) {
+        yield finish({ content: 'Not run: the user interrupted.', isError: true }, 'skipped');
+        return { stop: { reason: 'aborted' } };
+      }
       if (answer.kind === 'always') this.options.policy.allowForSession(key);
       if (answer.kind === 'no') {
         if (answer.feedback?.trim()) {
@@ -494,6 +555,7 @@ export class Agent {
       return {};
     }
     if (prepared.writes && !result.isError) guard.noteWrite();
+    if (!result.isError) this.filesChanged += result.diffs?.length ?? 0;
     const guarded = this.applyGuard(result, guard, repeat);
     yield finish(guarded.result, result.isError ? 'error' : 'ok');
     if (signal.aborted) return { stop: { reason: 'aborted' } };

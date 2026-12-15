@@ -13,6 +13,7 @@ import {
   scriptedCall,
   ScriptedProvider,
   scriptedText,
+  unappliedChangeNudge,
   type AgentEvent,
   type ApprovalAnswer,
   type ApprovalRequest,
@@ -73,7 +74,12 @@ const touch = defineTool({
         ctx.onOutput?.('writing...');
         await writeFile(abs, input.content);
         ctx.onOutput?.('done');
-        return { content: `wrote ${input.path}` };
+        return {
+          content: `wrote ${input.path}`,
+          diffs: [
+            { path: input.path, diff: `+${input.content}`, added: 1, removed: 0, isNew: true },
+          ],
+        };
       },
     };
   },
@@ -362,5 +368,76 @@ describe('Agent loop', () => {
       last.some((m) => m.role === 'tool' && m.content.startsWith('[echo output removed')),
     ).toBe(true);
     expect(agent.messages.every((m) => !m.content.startsWith('[echo output removed'))).toBe(true); // history untouched
+  });
+
+  it('ends a text-mode reply at prose that follows a tool call', async () => {
+    const { agent, provider } = await harness([
+      [
+        scriptedText('Reading both.\n'),
+        scriptedCall('echo', { text: 'a' }, 'c1'),
+        scriptedText('\n\n'),
+        scriptedCall('echo', { text: 'b' }, 'c2'),
+        scriptedText('\nThe file says hello, so now I will'),
+        scriptedCall('echo', { text: 'never' }, 'c3'),
+      ],
+      [scriptedText('Both read.')],
+    ]);
+    const events = await runTurn(agent, 'read');
+    expect(results(events).map((r) => r.content)).toEqual(['echo: a', 'echo: b']);
+    const reply = provider.requests[1]!.messages[2]!;
+    expect(reply.content).toBe('Reading both.\n\n\n');
+    expect(reply.role === 'assistant' && reply.toolCalls?.map((c) => c.id)).toEqual(['c1', 'c2']);
+  });
+
+  it('keeps prose after tool calls when the model uses native tool calling', async () => {
+    const { agent } = await harness(
+      [[scriptedCall('echo', { text: 'a' }), scriptedText(' and more')], [scriptedText('ok')]],
+      { profile: { toolMode: 'native' } },
+    );
+    const events = await runTurn(agent, 'go');
+    expect(
+      events.filter((e) => e.type === 'text').map((e) => (e as { delta: string }).delta),
+    ).toContain(' and more');
+  });
+
+  it('asks the model to apply code it only wrote in its reply', async () => {
+    const { agent, provider } = await harness([
+      [
+        scriptedText(
+          'Here is the function:\n```js\nexport function mode(v) {\n  return v[0];\n}\n```',
+        ),
+      ],
+      [scriptedCall('touch', { path: 'mode.js', content: 'export function mode() {}' })],
+      [scriptedText('Added mode() in mode.js.')],
+    ]);
+    const events = await runTurn(agent, 'Add a mode function');
+    expect(provider.requests[1]!.messages.at(-1)!.content).toMatch(
+      /^You wrote code in your reply, but no file was changed/,
+    );
+    expect(
+      events.some((e) => e.type === 'notice' && /No file was changed yet/.test(e.message)),
+    ).toBe(true);
+    expect(end(events)).toMatchObject({ reason: 'done' });
+    expect(provider.requests).toHaveLength(3);
+  });
+});
+
+describe('unappliedChangeNudge', () => {
+  const code = 'Use this:\n```js\nconst a = 1;\nconst b = 2;\n```';
+  it('flags claimed changes when nothing changed', () => {
+    expect(unappliedChangeNudge('look at the tests', 'I have updated the tests.', 0)).toMatch(
+      /says files were changed/,
+    );
+    expect(unappliedChangeNudge('go', '- Added the `mode` function', 0)).toMatch(
+      /says files were changed/,
+    );
+  });
+  it('flags code in the reply for change requests only', () => {
+    expect(unappliedChangeNudge('Add a helper', code, 0)).toMatch(/wrote code in your reply/);
+    expect(unappliedChangeNudge('How do I add a helper?', code, 0)).toBeUndefined();
+    expect(unappliedChangeNudge('what does this do', code, 0)).toBeUndefined();
+  });
+  it('trusts the answer once files changed', () => {
+    expect(unappliedChangeNudge('Add a helper', `I have added it.\n${code}`, 1)).toBeUndefined();
   });
 });
