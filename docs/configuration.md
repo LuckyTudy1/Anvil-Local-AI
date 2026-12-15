@@ -72,12 +72,37 @@ Run `anvil doctor` to see the profile that applies to your configured model.
 
 ## `[agent]`
 
-| Key                   | Default  | Meaning                                                                                |
-| --------------------- | -------- | -------------------------------------------------------------------------------------- |
-| `max_steps`           | 40       | Model calls per task before Anvil stops and asks.                                      |
-| `max_verify_attempts` | 3        | Build/test fix attempts before giving up.                                              |
-| `reviewer`            | `"auto"` | Reviewer pass before finishing: `auto` (multi-file or large diffs), `always`, `never`. |
-| `multi_agent`         | `"auto"` | Delegate to specialist agents: `auto`, `on`, `off`.                                    |
+| Key                   | Default  | Meaning                                                                                                                         |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `max_steps`           | 40       | Model calls per task before Anvil stops and asks.                                                                               |
+| `reviewer`            | `"auto"` | Review a finished change with a read-only reviewer agent: `auto` (more than one file or 40 lines), `always`, `never`.           |
+| `multi_agent`         | `"auto"` | Offer the `delegate` tool, which hands sub-tasks to web, backend and game specialists: `auto` (large models only), `on`, `off`. |
+| `sub_agent_max_steps` | 25       | Step limit for one delegated sub-task or review.                                                                                |
+
+## `[verify]`
+
+After a turn that changed files, Anvil runs the tests if the model did not,
+and sends failures back to it.
+
+| Key            | Default  | Meaning                                                                                                                         |
+| -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `enabled`      | `true`   | Run the tests automatically.                                                                                                    |
+| `test_command` | detected | The command, e.g. `"npm test && npm run lint"`. Detected from `package.json`, Cargo, Go, Deno, pytest or a Makefile when unset. |
+| `max_rounds`   | 2        | How many times one turn may go back to fix failing tests.                                                                       |
+| `timeout`      | 600      | Seconds before a test run is stopped.                                                                                           |
+
+## `[repo_map]`
+
+| Key          | Default | Meaning                                                                                    |
+| ------------ | ------- | ------------------------------------------------------------------------------------------ |
+| `enabled`    | `true`  | Put a ranked map of the project's code in the system prompt.                               |
+| `max_tokens` | by tier | Budget for the map: 1024 (small), 2048 (medium), 4096 (large), at most 10% of the context. |
+
+## `[sessions]`
+
+| Key    | Default | Meaning                                                                       |
+| ------ | ------- | ----------------------------------------------------------------------------- |
+| `save` | `true`  | Save conversations to `~/.anvil/sessions.db` for `--continue` and `--resume`. |
 
 ## `[permissions]`
 

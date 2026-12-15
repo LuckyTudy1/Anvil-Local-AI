@@ -57,10 +57,18 @@ export const ConfigSchema = z.strictObject({
   agent: z
     .strictObject({
       max_steps: z.int().min(1).max(500).default(40),
-      /** Retries of the build/test verification loop before giving up (M3). */
-      max_verify_attempts: z.int().min(0).max(10).default(3),
+      /**
+       * Review a finished change with a separate read-only agent. "auto"
+       * reviews changes to more than one file or of more than 40 lines.
+       */
       reviewer: z.enum(['auto', 'always', 'never']).default('auto'),
+      /**
+       * Let the agent hand sub-tasks to specialists (web, backend, game) with
+       * the delegate tool. "auto" turns it on for large models only.
+       */
       multi_agent: z.enum(['auto', 'on', 'off']).default('auto'),
+      /** Step limit for one delegated sub-task or review. */
+      sub_agent_max_steps: z.int().min(1).max(200).default(25),
     })
     .prefault({}),
   permissions: z
