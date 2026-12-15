@@ -9,7 +9,13 @@ import {
   type StopReason,
   type ToolSpec,
 } from '@anvil/core';
-import { connectionError, httpStatusError, nodeHttpClient, type HttpClient } from './http.js';
+import {
+  connectionError,
+  streamError,
+  httpStatusError,
+  nodeHttpClient,
+  type HttpClient,
+} from './http.js';
 import { finalStopReason, hasToolCall, prepareRequest } from './prepare.js';
 import { sseData } from './stream.js';
 import { newToolCallId, normalizeToolCall, parseLenientJson } from './text-protocol/index.js';
@@ -205,8 +211,12 @@ export class OpenAICompatibleProvider implements ModelProvider {
 
     try {
       const res = await this.openStream(body, signal);
+      let finished = false;
       for await (const data of sseData(res.body)) {
-        if (data.trim() === '[DONE]') break;
+        if (data.trim() === '[DONE]') {
+          finished = true;
+          break;
+        }
         const chunk = JSON.parse(data) as StreamChunk;
         for (const choice of chunk.choices ?? []) {
           const delta = choice.delta;
@@ -221,7 +231,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
             if (tc.function?.arguments) entry.args += tc.function.arguments;
             pending.set(index, entry);
           }
-          if (choice.finish_reason) serverReason = stopReasonFrom(choice.finish_reason);
+          if (choice.finish_reason) {
+            finished = true;
+            serverReason = stopReasonFrom(choice.finish_reason);
+          }
         }
         if (chunk.usage) {
           yield {
@@ -233,6 +246,8 @@ export class OpenAICompatibleProvider implements ModelProvider {
           };
         }
       }
+      // Neither [DONE] nor a finish_reason: the connection dropped mid-reply.
+      if (!finished) throw new Error('the reply ended before the server finished it');
       yield* emit(prepared.processor.end());
       yield* flushToolCalls();
     } catch (error) {
@@ -241,7 +256,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
         yield { type: 'done', stopReason: 'aborted' };
         return;
       }
-      throw error;
+      throw streamError(this.id, this.baseUrl, error);
     }
     yield { type: 'done', stopReason: finalStopReason(sawToolCall, serverReason) };
   }

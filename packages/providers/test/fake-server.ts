@@ -14,11 +14,15 @@ export interface Recorded {
   body: unknown;
 }
 
-export type Handler = (
-  req: Recorded,
-) =>
+export type Handler = (req: Recorded) =>
   | { status?: number; json: unknown }
-  | { status?: number; chunks: Array<string | Buffer>; contentType?: string };
+  | {
+      status?: number;
+      chunks: Array<string | Buffer>;
+      contentType?: string;
+      /** Drop the connection after the chunks instead of ending the response. */
+      crash?: boolean;
+    };
 
 export async function startFakeServer(routes: Record<string, Handler>) {
   const requests: Recorded[] = [];
@@ -52,7 +56,8 @@ export async function startFakeServer(routes: Record<string, Handler>) {
           res.write(chunk);
           await new Promise((r) => setTimeout(r, 1));
         }
-        res.end();
+        if (out.crash) res.socket?.destroy();
+        else res.end();
       })();
     });
   });

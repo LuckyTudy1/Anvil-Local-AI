@@ -10,7 +10,13 @@ import {
   type StopReason,
   type ToolSpec,
 } from '@anvil/core';
-import { connectionError, httpStatusError, nodeHttpClient, type HttpClient } from './http.js';
+import {
+  connectionError,
+  streamError,
+  httpStatusError,
+  nodeHttpClient,
+  type HttpClient,
+} from './http.js';
 import { finalStopReason, hasToolCall, prepareRequest } from './prepare.js';
 import { ndjson } from './stream.js';
 import { newToolCallId, normalizeToolCall } from './text-protocol/index.js';
@@ -139,6 +145,7 @@ export class OllamaProvider implements ModelProvider {
 
     let sawToolCall = false;
     let serverReason: StopReason = 'end_turn';
+    let finished = false;
     const emit = function* (events: ChatEvent[]): Generator<ChatEvent> {
       if (hasToolCall(events)) sawToolCall = true;
       yield* events;
@@ -171,6 +178,7 @@ export class OllamaProvider implements ModelProvider {
           }
         }
         if (chunk.done) {
+          finished = true;
           serverReason = stopReasonFrom(chunk.done_reason);
           yield {
             type: 'usage',
@@ -182,6 +190,8 @@ export class OllamaProvider implements ModelProvider {
           };
         }
       }
+      // A reply without its final `done` object was cut off, not finished.
+      if (!finished) throw new Error('the reply ended before the server finished it');
       yield* emit(prepared.processor.end());
     } catch (error) {
       if (signal?.aborted || isAbortError(error)) {
@@ -189,7 +199,7 @@ export class OllamaProvider implements ModelProvider {
         yield { type: 'done', stopReason: 'aborted' };
         return;
       }
-      throw error;
+      throw streamError(this.id, this.baseUrl, error);
     }
     yield { type: 'done', stopReason: finalStopReason(sawToolCall, serverReason) };
   }

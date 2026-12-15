@@ -188,6 +188,18 @@ describe('OllamaProvider', () => {
     expect(events.at(-1)).toEqual({ type: 'done', stopReason: 'aborted' });
     expect(events.length).toBeLessThan(50);
   });
+
+  it('treats a stream without the final done object as a lost connection', async () => {
+    const server = await serve({
+      'POST /api/chat': () => ({
+        chunks: [JSON.stringify({ message: { content: 'Hel' } }) + '\n'],
+        crash: true,
+      }),
+    });
+    await expect(
+      collect(new OllamaProvider('ollama', { baseUrl: server.url }).chat(request())),
+    ).rejects.toThrow(/Lost the connection to provider "ollama"/);
+  });
 });
 
 describe('OpenAICompatibleProvider', () => {
@@ -317,6 +329,20 @@ describe('OpenAICompatibleProvider', () => {
     await expect(
       collect(new OpenAICompatibleProvider('x', { baseUrl: server.url }).chat(request())),
     ).rejects.toThrow(/HTTP 500.*out of memory/);
+  });
+
+  it('explains a connection lost in the middle of a reply', async () => {
+    const server = await serve({
+      'POST /chat/completions': () => ({
+        contentType: 'text/event-stream',
+        chunks: [`data: ${JSON.stringify({ choices: [{ delta: { content: 'Hel' } }] })}\n\n`],
+        crash: true,
+      }),
+    });
+    const provider = new OpenAICompatibleProvider('llamacpp', { baseUrl: server.url });
+    await expect(collect(provider.chat(request()))).rejects.toThrow(
+      /Lost the connection to provider "llamacpp" .* while the model was replying/,
+    );
   });
 });
 

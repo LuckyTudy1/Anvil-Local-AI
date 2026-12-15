@@ -92,6 +92,19 @@ export function connectionError(providerId: string, baseUrl: string, error: unkn
   );
 }
 
+/** A failure after the reply started streaming: usually the server died. */
+export function streamError(providerId: string, baseUrl: string, error: unknown): AnvilError {
+  if (error instanceof AnvilError) return error;
+  const detail = (error as NodeJS.ErrnoException).code ?? (error as Error).message;
+  return new AnvilError(
+    `Lost the connection to provider "${providerId}" at ${baseUrl} while the model was replying (${detail}).`,
+    {
+      hint: 'The model server may have crashed or run out of memory. Check its log, then try again.',
+      cause: error,
+    },
+  );
+}
+
 /** Build an error from a non-2xx response, including the server's own message. */
 export async function httpStatusError(
   providerId: string,
