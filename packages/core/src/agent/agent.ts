@@ -5,9 +5,11 @@ import type { Message, ModelProfile, ModelProvider, ToolCall, ToolSpec, Usage } 
 import type { AgentMode, Approver, PermissionPolicy } from '../permissions/policy.js';
 import type { Sandbox } from '../sandbox.js';
 import {
+  defineTool,
   isToolAction,
   toolSpec,
   type AnyTool,
+  type FileDiff,
   type SessionState,
   type TodoItem,
   type ToolContext,
@@ -15,6 +17,7 @@ import {
   type ToolResult,
 } from '../tool.js';
 import { truncateMiddle } from '../util/text.js';
+import { z } from 'zod';
 import { compactHistory, planCompaction, type CompactionResult } from './compact.js';
 import { contextBudget, fitToContext } from './context.js';
 import { LoopGuard, type GuardVerdict } from './loop-guard.js';
@@ -68,7 +71,38 @@ export interface AgentOptions {
   checkSyntax?: SyntaxChecker;
   /** How to show a tool call example to the model (text protocol or JSON). */
   formatExample?: (call: { name: string; arguments: Record<string, unknown> }) => string;
+  /**
+   * Review a finished change (M4). Runs when the model says it is done, per
+   * `agent.reviewer`; a rejection goes back to the model once.
+   */
+  review?: ReviewHook;
 }
+
+export interface ReviewRequest {
+  /** What the user asked for in this turn. */
+  request: string;
+  /** Every successful change of the turn, in order. */
+  diffs: readonly FileDiff[];
+  /** The checkpoint taken before the turn's first change, if any. */
+  checkpoint?: Checkpoint;
+}
+
+export interface ReviewOutcome {
+  approved: boolean;
+  /** The reviewer's findings, shown to the model and the user. */
+  report: string;
+}
+
+export type ReviewHook = (
+  request: ReviewRequest,
+  context: { signal: AbortSignal; onOutput?: (chunk: string) => void },
+) => Promise<ReviewOutcome>;
+
+/** The internal tool that carries a review in the history; never offered to the model. */
+export const REVIEW_TOOL = 'review_changes';
+
+/** "auto" reviews changes bigger than this, or to more than one file. */
+const REVIEW_LINES = 40;
 
 /** A checkpoint taken before a turn that changed files; /undo restores these. */
 export interface TurnCheckpoint {
@@ -146,11 +180,15 @@ export class Agent {
   private filesChanged = 0;
   /** Successful file changes since the tests last ran in this turn. */
   private untestedWrites = 0;
+  /** Successful changes of the current turn, for the reviewer. */
+  private turnDiffs: FileDiff[] = [];
+  private turnInput = '';
 
   constructor(private readonly options: AgentOptions) {
     this.messages = [{ role: 'system', content: options.systemPrompt }];
     this.toolsByName = new Map(options.tools.map((t) => [t.name, t]));
     this.specs = options.tools.map(toolSpec);
+    if (options.review) this.toolsByName.set(REVIEW_TOOL, this.reviewTool(options.review));
   }
 
   get profile(): ModelProfile {
@@ -245,6 +283,8 @@ export class Agent {
     this.turn++;
     this.filesChanged = 0;
     this.untestedWrites = 0;
+    this.turnDiffs = [];
+    this.turnInput = input;
     // Plan mode is announced in the turn, not the system prompt, so toggling
     // it does not invalidate the server's prompt cache.
     this.messages.push({
@@ -258,6 +298,8 @@ export class Agent {
     let todosNudged = false;
     const todosAtStart = this.session.todos;
     let verifyRounds = 0;
+    let reviewed = false;
+    let testsFailing = false;
     const ensureCheckpoint = () => {
       if (checkpointed || !this.options.checkpoints || !this.options.config.checkpoints.enabled)
         return undefined;
@@ -498,9 +540,7 @@ export class Agent {
             name: 'run_tests',
             arguments: {},
           };
-          // Attach the call to the final answer so the history stays well formed.
-          const final = this.messages.length - 1;
-          this.messages[final] = { role: 'assistant', content: text, toolCalls: [call] };
+          this.attachToFinalAnswer(call);
           yield {
             type: 'notice',
             level: 'info',
@@ -514,6 +554,7 @@ export class Agent {
           }
           const last = this.messages.at(-1);
           const failed = last?.role === 'tool' && last.isError === true;
+          testsFailing = failed;
           if (failed && verifyRounds <= this.options.config.verify.max_rounds) {
             this.messages.push({
               role: 'user',
@@ -528,6 +569,28 @@ export class Agent {
               level: 'warn',
               message: `The tests still fail after ${verifyRounds} automatic check(s).`,
             };
+          }
+        }
+        if (!reviewed && !testsFailing && this.shouldReview(signal)) {
+          // A second opinion on a finished change (M4): problems go back once.
+          reviewed = true;
+          const call: ToolCall = { id: `review_${this.turn}`, name: REVIEW_TOOL, arguments: {} };
+          this.attachToFinalAnswer(call);
+          yield { type: 'notice', level: 'info', message: 'Reviewing the change…' };
+          yield { type: 'tool_call', call };
+          const outcome = yield* this.runTool(call, signal, guard, ensureCheckpoint);
+          if (outcome.stop) {
+            yield { type: 'turn_end', ...outcome.stop };
+            return;
+          }
+          const last = this.messages.at(-1);
+          if (last?.role === 'tool' && last.isError === true) {
+            this.messages.push({
+              role: 'user',
+              content:
+                'A reviewer checked your change and found problems (see the review_changes result above). Fix the ones that are real, then give your final answer. If a point is wrong, say why in your final answer instead.',
+            });
+            continue;
           }
         }
         yield { type: 'turn_end', reason: 'done' };
@@ -585,6 +648,60 @@ export class Agent {
     const todos = this.session.todos;
     if (!todos || todos === atStart || this.mode === 'plan') return [];
     return todos.filter((item) => item.status !== 'done');
+  }
+
+  /**
+   * Add an automatic call to the model's final answer, so the history stays
+   * well formed: every tool result follows the assistant message that made
+   * the call.
+   */
+  private attachToFinalAnswer(call: ToolCall): void {
+    const index = this.messages.findLastIndex((m) => m.role === 'assistant');
+    const final = this.messages[index];
+    if (!final || final.role !== 'assistant') return;
+    this.messages[index] = { ...final, toolCalls: [...(final.toolCalls ?? []), call] };
+  }
+
+  private shouldReview(signal: AbortSignal): boolean {
+    const setting = this.options.config.agent.reviewer;
+    if (!this.options.review || setting === 'never' || signal.aborted) return false;
+    if (this.options.policy.mode === 'plan' || this.turnDiffs.length === 0) return false;
+    if (setting === 'always') return true;
+    const files = new Set(this.turnDiffs.map((d) => d.path)).size;
+    const lines = this.turnDiffs.reduce((sum, d) => sum + d.added + d.removed, 0);
+    return files > 1 || lines > REVIEW_LINES;
+  }
+
+  private reviewTool(review: ReviewHook): AnyTool {
+    return defineTool({
+      name: REVIEW_TOOL,
+      description: "Review the current turn's changes (run by Anvil, not the model).",
+      input: z.object({}),
+      kind: 'read',
+      tier: 'core',
+      prepare: (_input, ctx) =>
+        Promise.resolve({
+          preview: { title: 'Review the change' },
+          writes: false,
+          run: async () => {
+            const checkpoint = this.turnCheckpoints.findLast((t) => t.turn === this.turn);
+            const outcome = await review(
+              {
+                request: this.turnInput,
+                diffs: this.turnDiffs,
+                ...(checkpoint ? { checkpoint: checkpoint.checkpoint } : {}),
+              },
+              // runTool sets onOutput on this context before calling run().
+              { signal: ctx.signal, ...(ctx.onOutput ? { onOutput: ctx.onOutput } : {}) },
+            );
+            return {
+              content: outcome.report,
+              summary: outcome.approved ? 'approved' : 'changes requested',
+              ...(outcome.approved ? {} : { isError: true }),
+            };
+          },
+        }),
+    });
   }
 
   private shouldVerify(signal: AbortSignal): boolean {
@@ -778,8 +895,12 @@ export class Agent {
       return {};
     }
     if (prepared.writes && !result.isError) guard.noteWrite();
-    if (!result.isError) this.filesChanged += result.diffs?.length ?? 0;
-    if (!result.isError && (result.diffs?.length ?? 0) > 0) this.untestedWrites++;
+    // A failed result can still carry changes (a sub-agent that stopped half way).
+    if (result.diffs && result.diffs.length > 0) {
+      this.filesChanged += result.diffs.length;
+      this.turnDiffs.push(...result.diffs);
+      if (!result.tested) this.untestedWrites++;
+    }
     if (isTestRun(call)) this.untestedWrites = 0;
     const guarded = this.applyGuard(result, guard, repeat);
     yield finish(guarded.result, result.isError ? 'error' : 'ok');

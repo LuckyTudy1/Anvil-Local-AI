@@ -20,6 +20,9 @@ import {
   type ApprovalAnswer,
   type ApprovalRequest,
   type ModelProfile,
+  type ReviewHook,
+  type ReviewOutcome,
+  type ReviewRequest,
   type ScriptStep,
 } from '../src/index.js';
 
@@ -102,6 +105,7 @@ async function harness(
     checkpoints?: boolean;
     profile?: Partial<ModelProfile>;
     tools?: AnyTool[];
+    review?: ReviewHook;
   } = {},
 ): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), 'anvil-agent-'));
@@ -123,6 +127,7 @@ async function harness(
       approvals.push(request);
       return answers.shift() ?? { kind: 'yes' };
     },
+    ...(options.review ? { review: options.review } : {}),
     ...(options.checkpoints
       ? {
           checkpoints: new CheckpointStore(
@@ -592,6 +597,108 @@ describe('task list reminder', () => {
     expect(end(events)).toMatchObject({ reason: 'done' });
     agent.clear();
     expect(agent.todos).toEqual([]);
+  });
+});
+
+/** A review hook that answers from a list and records what it was asked. */
+function fakeReviewer(outcomes: ReviewOutcome[]) {
+  const requests: ReviewRequest[] = [];
+  const hook: ReviewHook = async (request, { onOutput }) => {
+    requests.push({ ...request, diffs: [...request.diffs] });
+    onOutput?.('reading the diff\n');
+    return outcomes.shift() ?? { approved: true, report: 'Looks right.' };
+  };
+  return { hook, requests };
+}
+
+describe('review', () => {
+  it('reviews a change to several files and sends problems back once', async () => {
+    const reviewer = fakeReviewer([
+      { approved: false, report: '- b.txt:1: should say 2. Fix: write 2.' },
+    ]);
+    const { agent, provider } = await harness(
+      [
+        [scriptedCall('touch', { path: 'a.txt', content: '1' })],
+        [scriptedCall('touch', { path: 'b.txt', content: '1' })],
+        [scriptedText('Done.')],
+        [scriptedCall('touch', { path: 'b.txt', content: '2' })],
+        [scriptedText('Fixed b.txt.')],
+      ],
+      { review: reviewer.hook },
+    );
+    const events = await runTurn(agent, 'write a and b');
+    expect(reviewer.requests).toHaveLength(1);
+    expect(reviewer.requests[0]!.request).toBe('write a and b');
+    expect(reviewer.requests[0]!.diffs.map((d) => d.path)).toEqual(['a.txt', 'b.txt']);
+    expect(results(events).map((r) => `${r.name}:${r.status}`)).toEqual([
+      'touch:ok',
+      'touch:ok',
+      'review_changes:error',
+      'touch:ok',
+    ]);
+    expect(events.some((e) => e.type === 'tool_output' && e.chunk === 'reading the diff\n')).toBe(
+      true,
+    );
+    const sent = provider.requests[3]!.messages;
+    expect(sent.at(-3)).toMatchObject({
+      role: 'assistant',
+      toolCalls: [{ name: 'review_changes' }],
+    });
+    expect(sent.at(-1)!.content).toMatch(/^A reviewer checked your change and found problems/);
+    expect(end(events)).toMatchObject({ reason: 'done' });
+    // The model is never offered the review tool.
+    expect(agent.toolNames).not.toContain('review_changes');
+  });
+
+  it('runs after passing tests, on the same final answer', async () => {
+    const tests = fakeTests([true]);
+    const reviewer = fakeReviewer([]);
+    const { agent } = await harness(
+      [[scriptedCall('touch', { path: 'a.txt', content: '1' })], [scriptedText('Done.')]],
+      { tools: [tests.tool], review: reviewer.hook, config: { agent: { reviewer: 'always' } } },
+    );
+    const events = await runTurn(agent, 'write a');
+    expect(results(events).map((r) => r.name)).toEqual(['touch', 'run_tests', 'review_changes']);
+    const final = agent.messages.findLast((m) => m.role === 'assistant');
+    expect(final).toMatchObject({
+      content: 'Done.',
+      toolCalls: [{ name: 'run_tests' }, { name: 'review_changes' }],
+    });
+    expect(end(events)).toMatchObject({ reason: 'done' });
+  });
+
+  it('skips small single-file changes on auto, and everything on never', async () => {
+    const reviewer = fakeReviewer([]);
+    const small = await harness(
+      [[scriptedCall('touch', { path: 'a.txt', content: '1' })], [scriptedText('Done.')]],
+      { review: reviewer.hook },
+    );
+    await runTurn(small.agent, 'write a');
+    const never = await harness(
+      [
+        [scriptedCall('touch', { path: 'a.txt', content: '1' })],
+        [scriptedCall('touch', { path: 'b.txt', content: '1' })],
+        [scriptedText('Done.')],
+      ],
+      { review: reviewer.hook, config: { agent: { reviewer: 'never' } } },
+    );
+    await runTurn(never.agent, 'write a and b');
+    expect(reviewer.requests).toHaveLength(0);
+  });
+
+  it('does not review while the tests still fail', async () => {
+    const tests = fakeTests([false]);
+    const reviewer = fakeReviewer([]);
+    const { agent } = await harness(
+      [[scriptedCall('touch', { path: 'a.txt', content: '1' })], [scriptedText('Done.')]],
+      {
+        tools: [tests.tool],
+        review: reviewer.hook,
+        config: { agent: { reviewer: 'always' }, verify: { max_rounds: 0 } },
+      },
+    );
+    await runTurn(agent, 'write a');
+    expect(reviewer.requests).toHaveLength(0);
   });
 });
 

@@ -53,6 +53,8 @@ export interface ToolResult {
   diffs?: FileDiff[];
   /** Text the UI always shows under the result, e.g. a task list. */
   display?: string;
+  /** The tests already passed after these changes (a sub-agent ran them). */
+  tested?: boolean;
 }
 
 export interface ToolAction {
