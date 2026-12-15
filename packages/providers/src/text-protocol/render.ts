@@ -86,8 +86,8 @@ export function renderToolInstructions(tools: readonly ToolSpec[], tier: ModelTi
 /**
  * Convert canonical history to text-protocol messages: the tool section is
  * appended to the first system message, assistant tool calls are written out
- * in the canonical format, and consecutive tool results become one user
- * message.
+ * in the canonical format, and consecutive tool results and user messages
+ * become one user message.
  */
 export function toTextProtocolMessages(
   messages: readonly Message[],
@@ -109,9 +109,14 @@ export function toTextProtocolMessages(
         }
         break;
       }
-      case 'user':
-        out.push(message);
+      case 'user': {
+        // Strict chat templates (Mistral, some Llama finetunes) reject two
+        // user turns in a row, e.g. tool results followed by user guidance.
+        const last = out.at(-1);
+        if (last?.role === 'user') last.content = `${last.content}\n\n${message.content}`;
+        else out.push({ ...message });
         break;
+      }
       case 'assistant': {
         const calls = (message.toolCalls ?? []).map(formatToolCall);
         const content = [message.content.trim(), ...calls].filter((p) => p.length > 0).join('\n\n');
@@ -121,7 +126,7 @@ export function toTextProtocolMessages(
       case 'tool': {
         const result = formatToolResult(message.name, message.content, message.isError);
         const last = out.at(-1);
-        if (last?.role === 'user' && last.content.startsWith('<tool_result')) {
+        if (last?.role === 'user') {
           last.content = `${last.content}\n\n${result}`;
         } else {
           out.push({ role: 'user', content: result });

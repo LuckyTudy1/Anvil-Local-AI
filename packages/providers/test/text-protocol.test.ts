@@ -346,4 +346,22 @@ describe('toTextProtocolMessages', () => {
     expect(out[3]!.content).toContain('<tool_result name="read_file">\nA\n</tool_result>');
     expect(out[3]!.content).toContain('<tool_result name="read_file" status="error">');
   });
+
+  it('never emits two user turns in a row', () => {
+    const history = [
+      { role: 'system' as const, content: 'S' },
+      { role: 'user' as const, content: 'task' },
+      {
+        role: 'assistant' as const,
+        content: '',
+        toolCalls: [{ id: '1', name: 'read_file', arguments: { path: 'a' } }],
+      },
+      { role: 'tool' as const, toolCallId: '1', name: 'read_file', content: 'A' },
+      { role: 'user' as const, content: 'Guidance: hurry' },
+    ];
+    const out = toTextProtocolMessages(history, tools, 'small');
+    expect(out.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
+    expect(out[3]!.content).toMatch(/<\/tool_result>\n\nGuidance: hurry$/);
+    expect(history[4]!.content).toBe('Guidance: hurry'); // input untouched
+  });
 });
