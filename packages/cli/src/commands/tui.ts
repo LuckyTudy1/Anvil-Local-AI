@@ -63,7 +63,7 @@ export async function runTui(
     ...(session.plugins.length > 0 ? [`Plugins: ${session.plugins.join(', ')}`] : []),
     ...(loaded.config.sandbox.mode === 'docker'
       ? [
-          `Commands run in a ${loaded.config.sandbox.image} container${loaded.config.sandbox.network ? '' : ' with no network'}.`,
+          `Commands run in containers (${loaded.config.sandbox.image}${loaded.config.sandbox.network ? '' : ', no network'}).`,
         ]
       : []),
     ...session.warnings,

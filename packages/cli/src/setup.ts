@@ -48,13 +48,13 @@ export function recommendScore(model: string): number {
   return coder + Math.min(billions, 32);
 }
 
-interface Candidate {
+export interface Candidate {
   providerId: string;
   model: string;
   details: string | undefined;
 }
 
-function candidates(servers: DetectedServer[]): Candidate[] {
+export function candidates(servers: DetectedServer[]): Candidate[] {
   return servers
     .flatMap((s) =>
       s.models.map((m) => ({ providerId: s.providerId, model: m.id, details: m.details })),

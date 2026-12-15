@@ -16,6 +16,7 @@ import { plainApprover, runAgentPlain, NO_USER_ANSWER } from './commands/agent-p
 import { runChat } from './commands/chat.js';
 import { runDoctor, runModels, runTrust } from './commands/info.js';
 import { runTui } from './commands/tui.js';
+import { runSetupWizard } from './commands/wizard.js';
 import { createLineReader } from './lines.js';
 import { SessionRecorder } from './history.js';
 import { createAgentSession } from './session.js';
@@ -54,6 +55,23 @@ export async function main(argv: string[]): Promise<number> {
         return await runDoctor(loaded, cwd);
       case 'trust':
         return await runTrust(loaded, cwd);
+      case 'setup': {
+        const input = createLineReader();
+        if (!input.interactive) {
+          input.close();
+          throw new AnvilError('`setup` asks questions, so it needs a terminal.', {
+            hint: 'Or edit ~/.anvil/config.toml yourself; see docs/configuration.md.',
+          });
+        }
+        try {
+          return await runSetupWizard(loaded, {
+            ask: async (q) => (await input.next(q)) ?? '',
+            info: (line) => out(line),
+          });
+        } finally {
+          input.close();
+        }
+      }
       case 'agent':
         return await runAgent(args, loaded, cwd);
       case 'sessions':

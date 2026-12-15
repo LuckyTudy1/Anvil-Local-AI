@@ -156,6 +156,19 @@ function capture(
   });
 }
 
+/** Check that the container CLI is installed and reaches its daemon. */
+export async function checkContainerRuntime(cli: string): Promise<ContainerCheck> {
+  const version = await capture(cli, ['version', '--format', '{{.Server.Version}}'], 15_000);
+  if (version.code === 0) return { ok: true, message: `${cli} ${version.output}` };
+  return {
+    ok: false,
+    message:
+      version.code === 127
+        ? `The command sandbox needs ${cli}, which was not found. Install Docker, or set sandbox.mode = "off".`
+        : `The command sandbox cannot reach the ${cli} daemon: ${version.output.split('\n').at(-1) ?? ''}. Start Docker, or set sandbox.mode = "off".`,
+  };
+}
+
 /**
  * Check that the container CLI reaches its daemon and that the image is
  * there, pulling it if not. Run before a session so the first command does
@@ -166,23 +179,14 @@ export async function prepareContainer(
   progress?: (line: string) => void,
 ): Promise<ContainerCheck> {
   const cli = settings.command;
-  const version = await capture(cli, ['version', '--format', '{{.Server.Version}}'], 15_000);
-  if (version.code !== 0) {
-    const missing = version.code === 127;
-    return {
-      ok: false,
-      message: missing
-        ? `The command sandbox needs ${cli}, which was not found. Install Docker, or set sandbox.mode = "off".`
-        : `The command sandbox cannot reach the ${cli} daemon: ${version.output.split('\n').at(-1) ?? ''}. Start Docker, or set sandbox.mode = "off".`,
-    };
-  }
+  const runtime = await checkContainerRuntime(cli);
+  if (!runtime.ok) return runtime;
   const inspect = await capture(
     cli,
     ['image', 'inspect', '--format', '{{.Id}}', settings.image],
     15_000,
   );
-  if (inspect.code === 0)
-    return { ok: true, message: `${settings.image} (${cli} ${version.output})` };
+  if (inspect.code === 0) return { ok: true, message: `${settings.image} (${runtime.message})` };
   progress?.(`Pulling ${settings.image} for the command sandbox…`);
   const pull = await capture(cli, ['pull', settings.image], 15 * 60_000);
   if (pull.code !== 0) {
@@ -191,5 +195,5 @@ export async function prepareContainer(
       message: `Could not pull ${settings.image}: ${pull.output.split('\n').at(-1) ?? ''}. Check sandbox.image.`,
     };
   }
-  return { ok: true, message: `${settings.image} (pulled; ${cli} ${version.output})` };
+  return { ok: true, message: `${settings.image} (pulled; ${runtime.message})` };
 }

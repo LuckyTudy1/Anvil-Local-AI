@@ -2,7 +2,16 @@ import { parseArgs } from 'node:util';
 import { AnvilError, BRAND } from '@anvil/core';
 
 export type Command =
-  'agent' | 'chat' | 'sessions' | 'map' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
+  | 'agent'
+  | 'chat'
+  | 'sessions'
+  | 'map'
+  | 'models'
+  | 'doctor'
+  | 'setup'
+  | 'trust'
+  | 'help'
+  | 'version';
 
 export interface CliArgs {
   command: Command;
@@ -37,6 +46,7 @@ Usage:
   ${BRAND.bin} map [names...]       print the repo map the model sees, optionally focused on files or symbols
   ${BRAND.bin} chat                 plain chat with the model, no tools
   ${BRAND.bin} models               list models on configured and detected servers
+  ${BRAND.bin} setup                choose a model (local or hosted) and the sandbox; writes ~/.anvil/config.toml
   ${BRAND.bin} doctor               show config, detected servers and the resolved model profile
   ${BRAND.bin} trust                trust this project's .anvil/config.toml (see docs/configuration.md)
 
@@ -59,7 +69,15 @@ In a session: type a task and press Enter. Esc interrupts, /undo reverts the
 last turn's file changes, /help lists commands.
 `;
 
-const COMMANDS = new Set<Command>(['chat', 'sessions', 'map', 'models', 'doctor', 'trust']);
+const COMMANDS = new Set<Command>([
+  'chat',
+  'sessions',
+  'map',
+  'models',
+  'doctor',
+  'setup',
+  'trust',
+]);
 
 export function parseCliArgs(argv: string[]): CliArgs {
   let parsed;

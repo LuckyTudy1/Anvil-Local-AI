@@ -12,7 +12,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "compile": "node scripts/compile.mjs"
   },
   "dependencies": {
     "@anvil/agents": "workspace:*",

@@ -41,6 +41,7 @@ export {
 } from './edit/match.js';
 export { runShell, type CommandResult } from './run_command.js';
 export {
+  checkContainerRuntime,
   containerFor,
   containerPath,
   dockerRunArgs,
