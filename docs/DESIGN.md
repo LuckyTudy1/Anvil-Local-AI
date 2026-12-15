@@ -285,6 +285,19 @@ turn(user msg):
   the fifth, the run stops and asks the user.
 - **Budget:** max steps per turn (default 40), with a soft warning to the model
   at 80%.
+- **Grounding (added in M1, after the first real-model run):**
+  - In text mode, prose after a finished tool call ends the reply, so the
+    model cannot act on tool results it has only predicted (D-013).
+  - A reply that only announces an action ("I'll now edit…") is nudged to
+    call the tool.
+  - When a turn would end with no file changed, an answer that claims changes,
+    or that answers a change request with a code block, is sent back once with
+    a correction (D-014).
+  - These nudges share a budget of two per turn.
+- **Context fitting (M1):** before each model call, old tool results beyond
+  the four most recent are replaced with one-line stubs, oldest first, until
+  the prompt fits. The stored history is untouched. Summarising compaction
+  comes in M2.
 
 ## 9. Safety
 

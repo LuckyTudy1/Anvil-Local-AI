@@ -98,3 +98,62 @@ methods miss.
 many different ones. The budget logic only needs to be accurate to about
 10%. The estimator is recalibrated from server-reported prompt token counts
 during the session.
+
+### D-013 · In text mode, prose after a tool call ends the reply
+
+**Context:** In the first end-to-end run, qwen2.5-coder-7b wrote
+`read_file`, then kept going ("After reading the file, we can add…"), wrote
+the new code in a Markdown block, "ran" the tests and reported success. It
+was predicting tool results it had not seen.
+
+**Decision:** Once a tool call has closed, the first non-whitespace prose
+ends the reply. The stream is closed, which also stops generation on the
+server. Consecutive tool calls (parallel reads) still work. Native
+tool-calling mode is unaffected, because there the server decides.
+
+**Cost:** One extra round trip when a strong model writes "and also…"
+between calls. That is cheap next to acting on invented results.
+
+### D-014 · Correct unapplied and claimed-but-missing changes
+
+**Decision:** When a turn is about to end with no file changed, the agent
+sends one correction (at most two nudges per turn in total) in either of
+these cases:
+
+- The answer claims changes ("I have added…", "- Updated …").
+- The user asked for a change (not a question) and the answer contains a
+  code block.
+
+**Why:** Weak models often reply with code instead of an edit, then state
+that it is done. The check is cheap and only fires when nothing changed, so
+correct answers are unaffected. It is a heuristic: its regexes are tested,
+and the M3 eval suite measures it.
+
+### D-015 · Only an explicit key approves an action
+
+**Decision:** The approval prompt accepts `y` (yes), `a` (yes for this
+session), `n` (no, then optional feedback) and Esc (stop). Enter does not
+approve.
+
+**Why:** The prompt can appear while the user is typing guidance, and a
+stray Enter must not run a command.
+
+### D-016 · Non-interactive runs decline approvals unless `--yes`
+
+**Decision:** In `anvil -p` mode and with piped input, an action that would
+ask is declined. The model is told that nobody can approve it, so it
+finishes what it can and explains the rest. `--yes` approves such actions.
+Hard-denied commands (D-007) stay denied even with `--yes`. The answer goes
+to stdout; tool activity, diffs and notices go to stderr.
+
+### D-017 · The TUI prints finished output into the scrollback
+
+**Decision:** Finished entries go through Ink's `<Static>`. They are written
+once to the normal terminal scrollback and never redrawn. Only the in-flight
+entries, the prompt and the status bar are live.
+
+**Why:** The terminal's own scrollback, search and copy keep working, and
+redraw cost does not grow with the length of the session. The cost is that
+Ctrl+O (full output) applies to entries printed after the toggle, not to
+ones already in the scrollback. The UI state lives in a plain
+`UiController` class, so all of the behaviour is tested without a terminal.
