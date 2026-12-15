@@ -219,3 +219,36 @@ Summarising beats dropping old turns: a 7B model loses the task as soon as
 the original request falls out of context. Repeating the request verbatim
 stops the summary from paraphrasing the task into something else. The tail
 never starts with a tool result, which strict chat templates reject.
+
+### D-021 · Anvil checks the work itself: tests, edit warnings, a task list
+
+**Decision:** Four checks run without the model asking for them.
+- **Automatic tests.** If files changed since the tests last ran and the
+  model says it is finished, the agent calls `run_tests` itself. Failures go
+  back to the model as a user message, at most `verify.max_rounds` times
+  (default 2). The test command comes from `verify.test_command` or is
+  detected: `package.json` scripts (with the lockfile's package manager),
+  Cargo, Go, Deno, pytest, then a Makefile `test:` target. Projects without
+  tests are skipped. Output is cut to failure lines with context, plus the
+  tail.
+- **Edit warnings.** After `edit_file` and `write_file`, Anvil checks the new
+  file. It warns when a definition now appears twice. It also warns when a
+  file that parsed before has a tree-sitter syntax error, naming the line.
+- **Task list.** `update_todos` takes a plain-text checklist. If the model
+  ends a turn with open items on a list it wrote that turn, it is sent back
+  once.
+- **Plan mode.** `/plan`, Shift+Tab and `--plan` allow only read and meta
+  tools. `/act` carries out the plan.
+
+**Why:** In real runs a 7B model said "done" after edits that broke the file.
+It pasted the whole function again inside `<replace>`, leaving two
+`median()` definitions and a syntax error. It also stopped before running
+the tests. Each check costs nothing when the work is right, and it turns a
+silent failure into an error message the model can act on. Anvil calls
+the `run_tests` tool rather than running the command out of sight, so the
+call and its result sit in the history like any other call and the model
+sees exactly what failed.
+
+**Alternatives:** A reviewer model on every turn is too slow on CPU; it is
+M4's reviewer specialist instead. Lint and type-check commands as a second
+check are left to `verify.test_command`, which can chain them.
