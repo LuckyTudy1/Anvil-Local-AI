@@ -180,6 +180,10 @@ export function App({ controller, showReasoning }: AppProps) {
       controller.toggleVerbose();
       return;
     }
+    if (key.shift && key.tab && !state.approval) {
+      controller.toggleMode();
+      return;
+    }
     if (key.escape && state.running && !state.approval) {
       controller.interrupt();
       return;
@@ -258,6 +262,7 @@ export function App({ controller, showReasoning }: AppProps) {
         running={state.running}
         step={state.step}
         verbose={state.verbose}
+        mode={state.mode}
       />
     </Box>
   );

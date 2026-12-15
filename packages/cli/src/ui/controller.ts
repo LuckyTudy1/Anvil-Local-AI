@@ -5,6 +5,7 @@ import {
   BRAND,
   errorMessage,
   type AgentEvent,
+  type AgentMode,
   type Message,
   type ApprovalAnswer,
   type ApprovalRequest,
@@ -53,11 +54,16 @@ export interface UiState {
   question?: string;
   /** Show full tool output and diffs instead of the clipped view. */
   verbose: boolean;
+  /** 'plan': the agent investigates and proposes; writes and commands are blocked. */
+  mode: AgentMode;
   contextTokens: number;
   contextEstimated: boolean;
   step: number;
   exiting: boolean;
 }
+
+const PLAN_MODE_PREFIX = /^\[Plan mode: [^\n]*\]\n\n/;
+const CARRY_OUT_PLAN = 'The user approved your plan. Carry it out now, step by step.';
 
 export const COMMANDS: Array<[string, string]> = [
   ['/help', 'show commands and keys'],
@@ -66,6 +72,8 @@ export const COMMANDS: Array<[string, string]> = [
   ['/clear', 'start a new conversation (files are not touched)'],
   ['/context', 'show how full the context window is (alias /cost)'],
   ['/compact', 'summarise older history to free context'],
+  ['/plan [task]', 'plan mode: investigate and propose a plan, no changes (also Shift+Tab)'],
+  ['/act', 'leave plan mode; after a plan, carry it out'],
   ['/map', 'rebuild and show the repo map in the system prompt'],
   ['/model', 'show the model and its profile'],
   ['/verbose', 'toggle full tool output (also Ctrl+O)'],
@@ -76,6 +84,7 @@ export const KEYS: Array<[string, string]> = [
   ['Enter', 'send; while the agent works, sends guidance it reads before its next step'],
   ['Esc', 'interrupt the agent'],
   ['Ctrl+O', 'toggle full tool output'],
+  ['Shift+Tab', 'switch between plan mode and making changes'],
   ['↑ / ↓', 'input history'],
   ['\\ + Enter', 'new line'],
 ];
@@ -89,6 +98,8 @@ export class UiController {
   private resolveQuestion?: (answer: string) => void;
   private pendingNotes: string[] = [];
   private turnPromise?: Promise<void>;
+  /** The last turn ended with a plan, so /act should carry it out. */
+  private planReady = false;
   /** Work a turn must wait for, e.g. rebuilding the repo map after /clear. */
   private background?: Promise<void>;
 
@@ -106,6 +117,7 @@ export class UiController {
       live: [],
       running: false,
       verbose: false,
+      mode: session.agent.mode,
       contextTokens: 0,
       contextEstimated: true,
       step: 0,
@@ -204,7 +216,9 @@ export class UiController {
     for (const m of history) if (m.role === 'tool') results.set(m.toolCallId, m);
     for (const m of history) {
       if (m.role === 'user') {
-        const text = m.content.replace(/^(\[Note: [^\n]*\]\n)+\n?/, '');
+        const text = m.content
+          .replace(PLAN_MODE_PREFIX, '')
+          .replace(/^(\[Note: [^\n]*\]\n)+\n?/, '');
         if (text.startsWith('Guidance from the user while you work: ')) {
           this.push({ kind: 'user', text: text.slice(39), guidance: true });
         } else if (!isAgentNudge(text)) {
@@ -244,6 +258,23 @@ export class UiController {
     this.set({ exiting: true });
   }
 
+  /** Switch between plan mode and act mode (Shift+Tab). */
+  toggleMode(): void {
+    if (this.state.running) return;
+    this.setMode(this.session.agent.mode === 'plan' ? 'act' : 'plan');
+    this.notice(
+      'info',
+      this.session.agent.mode === 'plan'
+        ? 'Plan mode: Anvil will investigate and propose a plan without changing anything.'
+        : 'Anvil can make changes again.',
+    );
+  }
+
+  private setMode(mode: AgentMode): void {
+    this.session.agent.mode = mode;
+    this.set({ mode });
+  }
+
   /** Resolves when the current turn (if any) has finished. */
   async idle(): Promise<void> {
     await this.background;
@@ -253,7 +284,8 @@ export class UiController {
   // --- slash commands ---
 
   private command(text: string): boolean {
-    const [name] = text.split(/\s+/, 1);
+    const [name = ''] = text.split(/\s+/, 1);
+    const arg = text.slice(name.length).trim();
     const busy = (): boolean => {
       this.notice('warn', `${name} is not available while the agent is working. Press Esc first.`);
       return false;
@@ -264,9 +296,9 @@ export class UiController {
         this.push({
           kind: 'help',
           lines: [
-            ...COMMANDS.map(([c, d]) => `${c.padEnd(10)} ${d}`),
+            ...COMMANDS.map(([c, d]) => `${c.padEnd(13)} ${d}`),
             '',
-            ...KEYS.map(([k, d]) => `${k.padEnd(10)} ${d}`),
+            ...KEYS.map(([k, d]) => `${k.padEnd(13)} ${d}`),
           ],
         });
         return true;
@@ -307,6 +339,25 @@ export class UiController {
             `conversation ${formatTokens(parts.conversation)} in ${agent.messages.length - 1} messages. ` +
             'Local models cost nothing per token.',
         );
+        return true;
+      }
+      case '/plan': {
+        if (this.state.running) return busy();
+        this.setMode('plan');
+        if (arg) this.turnPromise = this.runTurn(arg);
+        else
+          this.notice(
+            'info',
+            'Plan mode: Anvil will investigate and propose a plan without changing anything. /act to leave.',
+          );
+        return true;
+      }
+      case '/act': {
+        if (this.state.running) return busy();
+        const carryOut = this.planReady && this.session.agent.mode === 'plan';
+        this.setMode('act');
+        if (carryOut) this.turnPromise = this.runTurn(CARRY_OUT_PLAN, '/act');
+        else this.notice('info', 'Anvil can make changes again.');
         return true;
       }
       case '/map':
@@ -527,6 +578,10 @@ export class UiController {
         this.closeStreams();
         const message = turnEndText(event.reason, event.message);
         if (message) this.notice(event.reason === 'aborted' ? 'info' : 'warn', message);
+        this.planReady = event.reason === 'done' && this.session.agent.mode === 'plan';
+        if (this.planReady) {
+          this.notice('info', 'Plan ready. /act carries it out; or reply to refine the plan.');
+        }
         break;
       }
     }

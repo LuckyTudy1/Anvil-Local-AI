@@ -2,7 +2,7 @@ import type { CheckpointStore, Checkpoint } from '../checkpoints.js';
 import type { Config } from '../config/schema.js';
 import { errorMessage, isAbortError } from '../errors.js';
 import type { Message, ModelProfile, ModelProvider, ToolCall, ToolSpec, Usage } from '../model.js';
-import type { Approver, PermissionPolicy } from '../permissions/policy.js';
+import type { AgentMode, Approver, PermissionPolicy } from '../permissions/policy.js';
 import type { Sandbox } from '../sandbox.js';
 import {
   isToolAction,
@@ -79,6 +79,9 @@ export interface TurnCheckpoint {
 const ACTION_ANNOUNCED =
   /(\b(I('ll| will| am going to)|let me|let's|now I('ll| will)|next,? I('ll| will))\b[^.!?\n]{0,120}[.:]?\s*$)|:\s*$/i;
 const MAX_NUDGES = 2;
+
+export const PLAN_MODE_NOTE =
+  '[Plan mode: you can read and search, but changing files and running commands are blocked until the user approves a plan. Investigate as needed, then reply with a short numbered plan: which files you will change and how, and how you will check the result.]';
 
 /** Commands that run a test suite, so a later automatic test run is not needed. */
 const TEST_COMMAND = /\b(test|tests|pytest|vitest|jest|mocha|rspec|phpunit)\b/;
@@ -200,6 +203,15 @@ export class Agent {
     this.session.filesRead.clear();
   }
 
+  /** 'plan' blocks writes and commands until the user approves a plan. */
+  get mode(): AgentMode {
+    return this.options.policy.mode;
+  }
+
+  set mode(mode: AgentMode) {
+    this.options.policy.mode = mode;
+  }
+
   /** Names of the tools offered to the model. */
   get toolNames(): string[] {
     return this.specs.map((spec) => spec.name);
@@ -225,7 +237,12 @@ export class Agent {
     this.turn++;
     this.filesChanged = 0;
     this.untestedWrites = 0;
-    this.messages.push({ role: 'user', content: input });
+    // Plan mode is announced in the turn, not the system prompt, so toggling
+    // it does not invalidate the server's prompt cache.
+    this.messages.push({
+      role: 'user',
+      content: this.options.policy.mode === 'plan' ? `${PLAN_MODE_NOTE}\n\n${input}` : input,
+    });
     const guard = new LoopGuard();
     const maxSteps = this.options.config.agent.max_steps;
     let checkpointed = false;
@@ -448,7 +465,7 @@ export class Agent {
           this.messages.push({ role: 'user', content: correction });
           continue;
         }
-        if (this.shouldVerify(signal)) {
+        if (this.shouldVerify(signal) && (await this.canRunTests(signal))) {
           // The model says it is finished and files changed since the tests
           // last ran: run them, and send failures back (D-021).
           verifyRounds++;
@@ -512,6 +529,30 @@ export class Agent {
         yield { type: 'turn_end', ...stop };
         return;
       }
+    }
+  }
+
+  private toolContext(signal: AbortSignal): ToolContext {
+    return {
+      root: this.options.sandbox.root,
+      sandbox: this.options.sandbox,
+      config: this.options.config,
+      session: this.session,
+      signal,
+      resultBudgetChars: this.resultBudgetChars(),
+      ...(this.options.askUser ? { askUser: this.options.askUser } : {}),
+      ...(this.options.checkSyntax ? { checkSyntax: this.options.checkSyntax } : {}),
+    };
+  }
+
+  /** Whether run_tests has a command to run here (preparing it has no side effects). */
+  private async canRunTests(signal: AbortSignal): Promise<boolean> {
+    const tool = this.toolsByName.get('run_tests');
+    if (!tool) return false;
+    try {
+      return isToolAction(await tool.prepare({}, this.toolContext(signal)));
+    } catch {
+      return false;
     }
   }
 
@@ -597,16 +638,7 @@ export class Agent {
       return {};
     }
 
-    const ctx: ToolContext = {
-      root: this.options.sandbox.root,
-      sandbox: this.options.sandbox,
-      config: this.options.config,
-      session: this.session,
-      signal,
-      resultBudgetChars: this.resultBudgetChars(),
-      ...(this.options.askUser ? { askUser: this.options.askUser } : {}),
-      ...(this.options.checkSyntax ? { checkSyntax: this.options.checkSyntax } : {}),
-    };
+    const ctx = this.toolContext(signal);
 
     let prepared;
     try {

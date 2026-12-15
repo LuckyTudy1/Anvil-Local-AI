@@ -19,6 +19,8 @@ export interface CliArgs {
   continue: boolean;
   /** Resume a saved session by id (or unique prefix). */
   resume?: string;
+  /** Start in plan mode: investigate and propose, change nothing. */
+  plan: boolean;
   /** Token budget for `anvil map`. */
   tokens?: number;
   /** Positional arguments after the command (focus names for `anvil map`). */
@@ -44,6 +46,7 @@ Options:
   -C, --cwd <dir>          project directory (default: current directory)
   -p, --print <task>       run a single task non-interactively (piped stdin is appended)
   -y, --yes                approve actions that would ask (non-interactive runs only)
+      --plan               plan mode: investigate and propose a plan without changing anything
   -c, --continue           continue the most recent session in this project
   -r, --resume <id>        resume a saved session (see \`${BRAND.bin} sessions\`)
       --trace <file>       append a JSONL log of every agent event (for debugging and evals)
@@ -71,6 +74,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
         yes: { type: 'boolean', short: 'y' },
         trace: { type: 'string' },
         tokens: { type: 'string' },
+        plan: { type: 'boolean' },
         continue: { type: 'boolean', short: 'c' },
         resume: { type: 'string', short: 'r' },
         help: { type: 'boolean', short: 'h' },
@@ -108,6 +112,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
     ...(values.trace !== undefined ? { trace: values.trace } : {}),
     ...(values.resume !== undefined ? { resume: values.resume } : {}),
     continue: values.continue ?? false,
+    plan: values.plan ?? false,
     ...(tokens !== undefined ? { tokens } : {}),
     rest: command === 'agent' ? positionals : positionals.slice(1),
     ...(values.model !== undefined ? { model: values.model } : {}),

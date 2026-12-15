@@ -204,6 +204,39 @@ describe('UiController', () => {
     );
   });
 
+  it('plans without changing files, then /act carries out the plan', async () => {
+    const { controller, provider, root, session } = await setup(
+      [
+        [scriptedCall('write_file', { path: 'early.txt', content: 'too soon' })],
+        [scriptedText('1. Create hello.txt with "hi".')],
+        [scriptedCall('write_file', { path: 'hello.txt', content: 'hi' })],
+        [scriptedText('Created hello.txt.')],
+      ],
+      false,
+    );
+    controller.submit('/plan add a hello file');
+    await controller.idle();
+    expect(session.agent.mode).toBe('plan');
+    expect(controller.getState().mode).toBe('plan');
+    expect(provider.requests[0]!.messages.at(-1)!.content).toMatch(
+      /^\[Plan mode: .*\]\n\nadd a hello file$/s,
+    );
+    // The write was blocked, not approved.
+    expect(provider.requests[1]!.messages.at(-1)!.content).toMatch(/Not allowed: plan mode/);
+    expect(notices(controller.getState()).at(-1)).toMatch(/^Plan ready\. \/act carries it out/);
+
+    controller.submit('/act');
+    await waitFor(controller, (s) => s.approval !== undefined);
+    controller.answerApproval({ kind: 'yes' });
+    await controller.idle();
+    expect(session.agent.mode).toBe('act');
+    expect(provider.requests[2]!.messages.at(-1)!.content).toBe(
+      'The user approved your plan. Carry it out now, step by step.',
+    );
+    expect(await readFile(join(root, 'hello.txt'), 'utf8')).toBe('hi\n');
+    await expect(readFile(join(root, 'early.txt'), 'utf8')).rejects.toThrow();
+  });
+
   it('/init writes ANVIL.md and loads it into the system prompt', async () => {
     const { controller, provider, session } = await setup([
       [scriptedCall('write_file', { path: 'ANVIL.md', content: '# Notes\n- Test: npm test\n' })],

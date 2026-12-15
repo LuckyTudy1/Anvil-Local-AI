@@ -16,7 +16,7 @@ export async function runTui(
   choice: ModelChoice,
   loaded: LoadedConfig,
   cwd: string,
-  options: { tracer?: Tracer; resumed?: SavedSession; store?: SessionStore } = {},
+  options: { tracer?: Tracer; resumed?: SavedSession; store?: SessionStore; plan?: boolean } = {},
 ): Promise<void> {
   // The agent needs the controller's approver and the controller needs the
   // agent; late-bound callbacks break the cycle.
@@ -30,6 +30,7 @@ export async function runTui(
     askUser: (question) => ref.controller!.askUser(question),
   });
   if (options.resumed) SessionRecorder.resume(session.agent, options.resumed);
+  if (options.plan) session.agent.mode = 'plan';
   const recorder =
     options.store && loaded.config.sessions.save
       ? new SessionRecorder(options.store, session.sandbox.root, choice.model, options.resumed)

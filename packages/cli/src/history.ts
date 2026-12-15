@@ -8,9 +8,9 @@ import {
   type TurnCheckpoint,
 } from '@anvil/core';
 
-/** Strips the "[Note: …]" lines the UI prepends to a prompt (e.g. after /undo). */
+/** Strips what Anvil prepends to a prompt: "[Note: …]" lines (e.g. after /undo) and the plan-mode note. */
 function withoutNotes(text: string): string {
-  return text.replace(/^(\[Note: [^\n]*\]\n)+\n?/, '');
+  return text.replace(/^\[Plan mode: [^\n]*\]\n\n/, '').replace(/^(\[Note: [^\n]*\]\n)+\n?/, '');
 }
 
 export function toSavedCheckpoints(checkpoints: readonly TurnCheckpoint[]): SavedCheckpoint[] {

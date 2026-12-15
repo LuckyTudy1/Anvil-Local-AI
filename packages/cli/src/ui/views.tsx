@@ -290,6 +290,7 @@ export function StatusBar(props: {
   running: boolean;
   step: number;
   verbose: boolean;
+  mode?: 'act' | 'plan';
 }) {
   const pct =
     props.contextWindow > 0 ? Math.round((props.contextTokens / props.contextWindow) * 100) : 0;
@@ -297,6 +298,13 @@ export function StatusBar(props: {
   return (
     <Box justifyContent="space-between">
       <Text dimColor>
+        {props.mode === 'plan' ? (
+          <Text color="cyan" bold>
+            {'plan mode · '}
+          </Text>
+        ) : (
+          ''
+        )}
         {props.model} · <Text color={ctxColor}>{`ctx ${props.estimated ? '~' : ''}${pct}%`}</Text>
         {` (${formatTokens(props.contextTokens)}/${formatTokens(props.contextWindow)})`}
         {props.running && props.step > 0 ? ` · step ${props.step}` : ''}

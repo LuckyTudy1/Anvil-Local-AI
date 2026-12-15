@@ -230,6 +230,7 @@ async function runAgentWith(
       ...(tracer ? { tracer } : {}),
       ...(store ? { store } : {}),
       ...(resumed ? { resumed } : {}),
+      plan: args.plan,
     });
     return 0;
   }
@@ -251,6 +252,7 @@ async function runAgentWith(
     askUser: () => Promise.resolve(NO_USER_ANSWER),
   });
   if (resumed) SessionRecorder.resume(session.agent, resumed);
+  if (args.plan) session.agent.mode = 'plan';
   const recorder =
     store && loaded.config.sessions.save
       ? new SessionRecorder(store, session.sandbox.root, choice.model, resumed)
