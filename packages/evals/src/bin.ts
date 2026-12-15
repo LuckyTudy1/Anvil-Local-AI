@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// pnpm eval [--provider id] [--model name] [--tasks a,b] [--repeat n] [--out dir] [--keep]
+// pnpm eval [--provider id] [--model name] [--tasks a,b] [--repeat n] [--timeout minutes]
+//           [--out dir] [--keep] [--notes text]
 //
 // Runs the task suite against a local model and writes results.json and
 // report.md. Every action is approved automatically: each task runs in a
@@ -20,6 +21,7 @@ const { values } = parseArgs({
     model: { type: 'string', short: 'm' },
     tasks: { type: 'string' },
     repeat: { type: 'string', default: '1' },
+    timeout: { type: 'string' },
     out: { type: 'string' },
     keep: { type: 'boolean', default: false },
     notes: { type: 'string' },
@@ -42,6 +44,12 @@ const config = ConfigSchema.parse({
 });
 const tasks = await loadTasks(undefined, values.tasks?.split(',').filter(Boolean));
 const repeat = Math.max(1, Number(values.repeat) || 1);
+// Per-task limit in minutes, overriding each task's own timeout_minutes.
+const timeoutMinutes = values.timeout !== undefined ? Number(values.timeout) : undefined;
+if (timeoutMinutes !== undefined && !(timeoutMinutes > 0)) {
+  console.error('--timeout must be a positive number of minutes.');
+  process.exit(2);
+}
 const startedAt = new Date().toISOString();
 const outDir = resolve(
   values.out ??
@@ -63,6 +71,7 @@ const info = {
   toolMode: choice.profile.toolMode,
   startedAt,
   repeat,
+  ...(timeoutMinutes !== undefined ? { timeoutMinutes } : {}),
   ...(values.notes ? { notes: values.notes } : {}),
 };
 for (let round = 1; round <= repeat; round++) {
@@ -70,6 +79,7 @@ for (let round = 1; round <= repeat; round++) {
     console.error(`▶ ${task.id}${repeat > 1 ? ` (run ${round})` : ''}: ${task.title}`);
     const result = await runTask(task, {
       keep: values.keep,
+      ...(timeoutMinutes !== undefined ? { timeoutMs: timeoutMinutes * 60_000 } : {}),
       log: (line) => console.error(line),
       createAgent: async (cwd) =>
         (
