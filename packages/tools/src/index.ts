@@ -13,6 +13,7 @@ import {
   summarizeTestOutput,
   type TestCommand,
 } from './run_tests.js';
+import { formatTodos, parseTodos, updateTodosTool } from './todos.js';
 import { writeFileTool } from './write_file.js';
 
 export {
@@ -25,8 +26,10 @@ export {
   readFileTool,
   runCommandTool,
   runTestsTool,
+  updateTodosTool,
   writeFileTool,
 };
+export { formatTodos, parseTodos };
 export { detectTestCommand, summarizeTestOutput, type TestCommand };
 export {
   findMatch,
@@ -53,6 +56,7 @@ export function builtinTools(): AnyTool[] {
     runCommandTool,
     runTestsTool,
     askUserTool,
+    updateTodosTool,
     gitTool,
   ];
 }

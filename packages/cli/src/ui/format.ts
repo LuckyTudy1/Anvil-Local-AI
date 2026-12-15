@@ -42,6 +42,14 @@ export function describeCall(call: Pick<ToolCall, 'name' | 'arguments'>): string
       return `Ask: ${oneLine(str(a['question']) ?? '?', 100)}`;
     case 'git':
       return `git ${str(a['action']) ?? '?'}`;
+    case 'run_tests':
+      return 'Run the tests';
+    case 'update_todos':
+      return 'Update the task list';
+    case 'find_symbol':
+      return `Find symbol ${str(a['name']) ?? '?'}`;
+    case 'file_outline':
+      return `Outline ${path ?? '?'}`;
     default: {
       const args = Object.entries(a)
         .map(([k, v]) => `${k}=${oneLine(str(v) ?? '', 30)}`)

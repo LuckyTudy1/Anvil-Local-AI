@@ -9,6 +9,7 @@ import {
   toolSpec,
   type AnyTool,
   type SessionState,
+  type TodoItem,
   type ToolContext,
   type SyntaxChecker,
   type ToolResult,
@@ -201,6 +202,7 @@ export class Agent {
     this.turnCheckpoints.splice(0, this.turnCheckpoints.length, ...checkpoints);
     this.turn = this.messages.filter((m) => m.role === 'user').length;
     this.session.filesRead.clear();
+    delete this.session.todos;
   }
 
   /** 'plan' blocks writes and commands until the user approves a plan. */
@@ -231,6 +233,12 @@ export class Agent {
   clear(): void {
     this.messages.splice(1);
     this.session.filesRead.clear();
+    delete this.session.todos;
+  }
+
+  /** The model's current task list, if it keeps one. */
+  get todos(): readonly TodoItem[] {
+    return this.session.todos ?? [];
   }
 
   async *run(input: string, signal: AbortSignal): AsyncGenerator<AgentEvent> {
@@ -247,6 +255,8 @@ export class Agent {
     const maxSteps = this.options.config.agent.max_steps;
     let checkpointed = false;
     let nudges = 0;
+    let todosNudged = false;
+    const todosAtStart = this.session.todos;
     let verifyRounds = 0;
     const ensureCheckpoint = () => {
       if (checkpointed || !this.options.checkpoints || !this.options.config.checkpoints.enabled)
@@ -465,6 +475,20 @@ export class Agent {
           this.messages.push({ role: 'user', content: correction });
           continue;
         }
+        const unfinished = this.unfinishedTodos(todosAtStart);
+        if (unfinished.length > 0 && !todosNudged) {
+          todosNudged = true;
+          yield {
+            type: 'notice',
+            level: 'info',
+            message: 'The task list has unfinished items; asking the model to finish them.',
+          };
+          this.messages.push({
+            role: 'user',
+            content: `Your task list still has ${unfinished.length} unfinished item(s):\n${unfinished.map((item) => `- ${item.text}`).join('\n')}\nCarry on with them. If they are done or no longer needed, call update_todos to mark them, then give your final answer.`,
+          });
+          continue;
+        }
         if (this.shouldVerify(signal) && (await this.canRunTests(signal))) {
           // The model says it is finished and files changed since the tests
           // last ran: run them, and send failures back (D-021).
@@ -554,6 +578,13 @@ export class Agent {
     } catch {
       return false;
     }
+  }
+
+  /** Open items of a task list the model wrote or changed during this turn. */
+  private unfinishedTodos(atStart: SessionState['todos']): TodoItem[] {
+    const todos = this.session.todos;
+    if (!todos || todos === atStart || this.mode === 'plan') return [];
+    return todos.filter((item) => item.status !== 'done');
   }
 
   private shouldVerify(signal: AbortSignal): boolean {

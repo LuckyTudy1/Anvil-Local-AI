@@ -13,6 +13,7 @@ import {
   type ToolResult,
   type ToolStatus,
 } from '@anvil/core';
+import { formatTodos } from '@anvil/tools';
 import type { AgentSession } from '../session.js';
 import type { Tracer } from '../trace.js';
 import { describeCall, formatTokens, turnEndText } from './format.js';
@@ -75,6 +76,7 @@ export const COMMANDS: Array<[string, string]> = [
   ['/plan [task]', 'plan mode: investigate and propose a plan, no changes (also Shift+Tab)'],
   ['/act', 'leave plan mode; after a plan, carry it out'],
   ['/map', 'rebuild and show the repo map in the system prompt'],
+  ['/todos', "show the model's task list"],
   ['/model', 'show the model and its profile'],
   ['/verbose', 'toggle full tool output (also Ctrl+O)'],
   ['/exit', 'quit (also Ctrl+D, or Ctrl+C twice)'],
@@ -358,6 +360,16 @@ export class UiController {
         this.setMode('act');
         if (carryOut) this.turnPromise = this.runTurn(CARRY_OUT_PLAN, '/act');
         else this.notice('info', 'Anvil can make changes again.');
+        return true;
+      }
+      case '/todos': {
+        const todos = this.session.agent.todos;
+        this.notice(
+          'info',
+          todos.length === 0
+            ? 'The model has not made a task list in this conversation.'
+            : `Task list:\n${formatTodos(todos)}`,
+        );
         return true;
       }
       case '/map':

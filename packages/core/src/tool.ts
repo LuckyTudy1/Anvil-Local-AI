@@ -51,6 +51,8 @@ export interface ToolResult {
   summary?: string;
   /** Files this result changed, for diffs in the transcript and checkpoints. */
   diffs?: FileDiff[];
+  /** Text the UI always shows under the result, e.g. a task list. */
+  display?: string;
 }
 
 export interface ToolAction {
@@ -75,6 +77,13 @@ export function isToolAction(value: Prepared): value is ToolAction {
 export interface SessionState {
   /** Project-relative paths the model has read (full or partial) this session. */
   readonly filesRead: Set<string>;
+  /** The model's checklist for the current task (update_todos). */
+  todos?: TodoItem[];
+}
+
+export interface TodoItem {
+  text: string;
+  status: 'todo' | 'doing' | 'done';
 }
 
 export interface ToolContext {

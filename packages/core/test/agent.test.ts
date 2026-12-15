@@ -529,6 +529,71 @@ describe('automatic verification', () => {
   });
 });
 
+/** An update_todos stand-in: every line is an item, "[x]" marks it done. */
+const todoTool = defineTool({
+  name: 'update_todos',
+  description: 'Keep a checklist.',
+  input: z.object({ todos: z.string() }),
+  kind: 'meta',
+  tier: 'core',
+  async prepare(input, ctx) {
+    return {
+      preview: { title: 'Update the task list' },
+      writes: false,
+      run: async () => {
+        ctx.session.todos = input.todos.split('\n').map((line) => ({
+          text: line.slice(4),
+          status: line.startsWith('[x]') ? ('done' as const) : ('todo' as const),
+        }));
+        return { content: 'Task list updated' };
+      },
+    };
+  },
+});
+
+describe('task list reminder', () => {
+  it('sends the model back once when it stops with open items', async () => {
+    const { agent, provider } = await harness(
+      [
+        [scriptedCall('update_todos', { todos: '[x] read\n[ ] write' })],
+        [scriptedText('Done.')],
+        [scriptedCall('update_todos', { todos: '[x] read\n[x] write' })],
+        [scriptedText('All done.')],
+      ],
+      { tools: [todoTool] },
+    );
+    const events = await runTurn(agent, 'go');
+    expect(events.some((e) => e.type === 'notice' && /unfinished items/.test(e.message))).toBe(
+      true,
+    );
+    expect(provider.requests[2]!.messages.at(-1)!.content).toMatch(
+      /still has 1 unfinished item\(s\):\n- write\n/,
+    );
+    expect(provider.requests).toHaveLength(4);
+    expect(end(events)).toMatchObject({ reason: 'done' });
+    expect(agent.todos.every((item) => item.status === 'done')).toBe(true);
+  });
+
+  it('reminds only once, and not for a list from an earlier turn', async () => {
+    const { agent, provider } = await harness(
+      [
+        [scriptedCall('update_todos', { todos: '[ ] write' })],
+        [scriptedText('Done.')],
+        [scriptedText('Really done.')],
+        [scriptedText('Hello.')],
+      ],
+      { tools: [todoTool] },
+    );
+    await runTurn(agent, 'go');
+    expect(provider.requests).toHaveLength(3);
+    const events = await runTurn(agent, 'hi');
+    expect(provider.requests).toHaveLength(4);
+    expect(end(events)).toMatchObject({ reason: 'done' });
+    agent.clear();
+    expect(agent.todos).toEqual([]);
+  });
+});
+
 describe('unappliedChangeNudge', () => {
   const code = 'Use this:\n```js\nconst a = 1;\nconst b = 2;\n```';
   it('flags claimed changes when nothing changed', () => {

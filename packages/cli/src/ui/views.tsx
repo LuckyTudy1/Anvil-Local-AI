@@ -181,6 +181,15 @@ function ToolView({
               ))}
             </Box>
           )}
+          {!verbose && result.display !== undefined && (
+            <Box flexDirection="column" marginLeft={2}>
+              {result.display.split('\n').map((line, i) => (
+                <Text key={i} dimColor={line.startsWith('[x]')} wrap="truncate-end">
+                  {line}
+                </Text>
+              ))}
+            </Box>
+          )}
           {!verbose && showErrorTail && (
             <Box flexDirection="column" marginLeft={2}>
               {lastLines(result.content, 8).map((line, i) => (
