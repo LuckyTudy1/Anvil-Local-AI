@@ -1,0 +1,7 @@
+{
+  "title": "Implement a fixed-window rate limiter",
+  "domain": "backend",
+  "language": "javascript",
+  "prompt": "Implement RateLimiter.allow(key) in src/limiter.js. It is a fixed-window limiter: each key may make at most `limit` calls per window of `windowMs` milliseconds, where windows start at multiples of windowMs. allow() records the call and returns true, or returns false when the key is over its limit. Use this.now() for the current time. Keys are independent.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

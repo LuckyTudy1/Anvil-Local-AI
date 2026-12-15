@@ -1,7 +1,7 @@
 pnpm-lock.yaml
 dist/
 coverage/
-packages/evals/tasks/**/repo/
+packages/evals/tasks/
 packages/*/test/fixtures/
 packages/agents/src/prompts.generated.ts
 packages/agents/prompts/

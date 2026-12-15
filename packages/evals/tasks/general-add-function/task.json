@@ -1,0 +1,7 @@
+{
+  "title": "Add mode() to a stats module",
+  "domain": "general",
+  "language": "javascript",
+  "prompt": "Add a mode(values) function to src/stats.js that returns the most frequent number (the smallest one if there is a tie) and throws an error for an empty array. Export it like the other functions, and add a test for it in test/stats.test.js.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

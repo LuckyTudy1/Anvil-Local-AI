@@ -1,0 +1,7 @@
+{
+  "title": "Add a health check endpoint",
+  "domain": "backend",
+  "language": "javascript",
+  "prompt": "Add a GET /health endpoint to the server in src/server.js. It responds with status 200, a Content-Type of application/json and the body {\"status\":\"ok\"}.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

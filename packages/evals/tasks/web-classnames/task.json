@@ -1,0 +1,7 @@
+{
+  "title": "Extend a class-name helper to objects and arrays",
+  "domain": "web",
+  "language": "javascript",
+  "prompt": "Extend cx() in src/classnames.js. Besides strings, it should accept objects ({ active: true, hidden: false } adds the keys whose values are truthy) and arrays (flattened, also when nested). Falsy arguments are skipped. The result is the class names joined by single spaces.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

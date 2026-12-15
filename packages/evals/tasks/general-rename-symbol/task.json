@@ -1,0 +1,7 @@
+{
+  "title": "Rename a function across files",
+  "domain": "general",
+  "language": "javascript",
+  "prompt": "Rename the function getUsr to getUser everywhere in this project (definition, imports and calls). Nothing else should change.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

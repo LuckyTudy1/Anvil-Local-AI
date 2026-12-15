@@ -1,0 +1,7 @@
+{
+  "title": "Stack items in an inventory",
+  "domain": "game",
+  "language": "javascript",
+  "prompt": "Inventory.add(item, count) in src/inventory.js puts every addition in a new slot. Items should stack: first fill existing slots of the same item up to STACK (99) each, then open new slots (each holding at most 99). There are SLOTS (10) slots in total. add() returns how many items did not fit.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

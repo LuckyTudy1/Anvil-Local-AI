@@ -1,0 +1,7 @@
+{
+  "title": "Escape user input in an HTML renderer",
+  "domain": "web",
+  "language": "javascript",
+  "prompt": "renderComment in src/render.js puts user input straight into HTML, so a comment can inject scripts. Escape the author and the text so that &, <, >, \" and ' are rendered safely (as &amp; &lt; &gt; &quot; &#39;).",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

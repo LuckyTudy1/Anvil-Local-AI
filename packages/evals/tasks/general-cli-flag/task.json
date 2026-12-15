@@ -1,0 +1,7 @@
+{
+  "title": "Add a --verbose flag to an argument parser",
+  "domain": "general",
+  "language": "javascript",
+  "prompt": "Add a --verbose flag (short form -v) to parseArgs in src/args.js. It sets verbose: true in the result; verbose is false when the flag is not given.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

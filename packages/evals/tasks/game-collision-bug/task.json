@@ -1,0 +1,7 @@
+{
+  "title": "Fix box collision detection",
+  "domain": "game",
+  "language": "javascript",
+  "prompt": "Objects in our game sometimes pass through each other, and others collide when they only touch. overlaps() in src/collision.js has bugs. Boxes are { x, y, w, h } with (x, y) the top-left corner; two boxes overlap only when they share some area (touching edges do not count). Fix it.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

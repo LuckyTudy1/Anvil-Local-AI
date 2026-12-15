@@ -1,0 +1,7 @@
+{
+  "title": "Fix an off-by-one pagination bug",
+  "domain": "general",
+  "language": "javascript",
+  "prompt": "Users report that page 1 of our lists shows the second page of results, and the last partial page is never shown. Fix paginate() in src/paginate.js. Pages are numbered from 1.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

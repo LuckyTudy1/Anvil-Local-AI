@@ -9,6 +9,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@anvil/core": "workspace:*"
+    "@anvil/cli": "workspace:*",
+    "@anvil/core": "workspace:*",
+    "@anvil/tools": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "eval": "tsx src/bin.ts"
   }
 }

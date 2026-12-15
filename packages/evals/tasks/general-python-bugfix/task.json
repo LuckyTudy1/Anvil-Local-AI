@@ -1,0 +1,7 @@
+{
+  "title": "Fix word counting in a Python module",
+  "domain": "general",
+  "language": "python",
+  "prompt": "In textstats.py, word_count() gives wrong numbers for text with newlines or tabs, and top_words() counts 'The' and 'the' as different words. Fix both. top_words should report words in lower case.",
+  "check": "python3 -m unittest discover -s .eval-hidden -p \"test_*.py\""
+}

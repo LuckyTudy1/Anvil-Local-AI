@@ -1,0 +1,7 @@
+{
+  "title": "Add route parameters to a router",
+  "domain": "web",
+  "language": "javascript",
+  "prompt": "Add route parameters to the Router in src/router.js: a path segment like :id matches any single non-empty segment, and match() returns the handler with the values, e.g. { handler, params: { id: '42' } } for /users/42 when the route is /users/:id. Static routes must keep working, with params: {}.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Use placeholders in a query builder",
+  "domain": "backend",
+  "language": "javascript",
+  "prompt": "The query builder in src/query.js puts values straight into the SQL string, which allows SQL injection. Change where() so each value becomes a ? placeholder and the values are returned in params, in order. The SQL otherwise stays the same.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

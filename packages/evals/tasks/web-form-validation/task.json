@@ -1,0 +1,7 @@
+{
+  "title": "Finish a signup form validator",
+  "domain": "web",
+  "language": "javascript",
+  "prompt": "Finish validateSignup in src/validate.js. It returns an object of error messages keyed by field name; an empty object means the form is valid. Rules: email must contain an @ with a dot somewhere after it; password must be at least 8 characters and contain a digit; confirm must equal password; age is optional, but if present it must be a whole number from 13 to 120.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

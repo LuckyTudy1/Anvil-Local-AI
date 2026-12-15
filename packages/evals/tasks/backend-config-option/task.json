@@ -1,0 +1,7 @@
+{
+  "title": "Add a validated config option",
+  "domain": "backend",
+  "language": "javascript",
+  "prompt": "loadConfig(env) in src/config.js should also read LOG_LEVEL. Allowed values are debug, info, warn and error (case-insensitive, returned in lower case); the default is info. Any other value throws an Error whose message mentions LOG_LEVEL. Return it as logLevel.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

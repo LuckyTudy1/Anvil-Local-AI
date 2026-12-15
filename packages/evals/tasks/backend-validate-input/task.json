@@ -1,0 +1,7 @@
+{
+  "title": "Reject invalid JSON bodies with 400",
+  "domain": "backend",
+  "language": "javascript",
+  "prompt": "POST /items in src/server.js crashes when the body is not valid JSON. Make it respond with status 400 and a JSON body like {\"error\": \"...\"} when the body is not valid JSON, or when name is missing, not a string, or empty. Valid requests keep responding 201 with the created item.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

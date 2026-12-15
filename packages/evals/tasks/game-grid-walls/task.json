@@ -1,0 +1,7 @@
+{
+  "title": "Stop the player walking through walls",
+  "domain": "game",
+  "language": "javascript",
+  "prompt": "In src/grid.js, move() lets the player walk through walls (#) and off the edge of the map. Make it return the state unchanged when the target cell is a wall or outside the map. Also return it unchanged for an unknown direction.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

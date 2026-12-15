@@ -1,0 +1,7 @@
+{
+  "title": "Add a paused state to a game state machine",
+  "domain": "game",
+  "language": "javascript",
+  "prompt": "Add a 'paused' state to the game state machine in src/game-state.js: 'pause' goes from playing to paused, 'resume' goes from paused back to playing, and 'quit' goes from paused to menu. Other events in the paused state do nothing (in particular 'die' must not end the game while paused).",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}

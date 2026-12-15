@@ -10,6 +10,7 @@
   },
   "scripts": {
     "anvil": "tsx packages/cli/src/bin.ts",
+    "eval": "tsx packages/evals/src/bin.ts",
     "build": "pnpm --filter @anvil/cli build",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint .",

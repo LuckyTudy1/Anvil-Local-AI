@@ -1,0 +1,7 @@
+{
+  "title": "Extract duplicated code into a helper",
+  "domain": "general",
+  "language": "javascript",
+  "prompt": "formatUser and formatOrder in src/format.js duplicate the date formatting code. Move it into one exported helper, formatDate(date), that takes a Date or a date string and returns YYYY-MM-DD (UTC), and use it in both functions. Their output must not change.",
+  "check": "node --test \".eval-hidden/**/*.test.js\""
+}
