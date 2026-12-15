@@ -90,6 +90,12 @@ export const ConfigSchema = z.strictObject({
       enabled: z.boolean().default(true),
     })
     .prefault({}),
+  sessions: z
+    .strictObject({
+      /** Save conversations to ~/.anvil/sessions.db for --continue and --resume. */
+      save: z.boolean().default(true),
+    })
+    .prefault({}),
   ui: z
     .strictObject({
       show_reasoning: z.boolean().default(true),

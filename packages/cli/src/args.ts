@@ -1,7 +1,8 @@
 import { parseArgs } from 'node:util';
 import { AnvilError, BRAND } from '@anvil/core';
 
-export type Command = 'agent' | 'chat' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
+export type Command =
+  'agent' | 'chat' | 'sessions' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
 
 export interface CliArgs {
   command: Command;
@@ -14,6 +15,10 @@ export interface CliArgs {
   yes: boolean;
   /** Write a JSONL trace of agent events to this file. */
   trace?: string;
+  /** Continue the most recent session in this project. */
+  continue: boolean;
+  /** Resume a saved session by id (or unique prefix). */
+  resume?: string;
 }
 
 export const HELP = `${BRAND.name}: a local-first coding agent
@@ -21,6 +26,8 @@ export const HELP = `${BRAND.name}: a local-first coding agent
 Usage:
   ${BRAND.bin} [options]            start an interactive agent session in the current directory
   ${BRAND.bin} -p "task" [--yes]    run one task without the UI; the answer goes to stdout
+  ${BRAND.bin} -c                   continue the most recent session in this project
+  ${BRAND.bin} sessions             list saved sessions for this project (resume with -r <id>)
   ${BRAND.bin} chat                 plain chat with the model, no tools
   ${BRAND.bin} models               list models on configured and detected servers
   ${BRAND.bin} doctor               show config, detected servers and the resolved model profile
@@ -32,6 +39,8 @@ Options:
   -C, --cwd <dir>          project directory (default: current directory)
   -p, --print <task>       run a single task non-interactively (piped stdin is appended)
   -y, --yes                approve actions that would ask (non-interactive runs only)
+  -c, --continue           continue the most recent session in this project
+  -r, --resume <id>        resume a saved session (see \`${BRAND.bin} sessions\`)
       --trace <file>       append a JSONL log of every agent event (for debugging and evals)
   -h, --help               show this help
   -v, --version            show the version
@@ -40,7 +49,7 @@ In a session: type a task and press Enter. Esc interrupts, /undo reverts the
 last turn's file changes, /help lists commands.
 `;
 
-const COMMANDS = new Set<Command>(['chat', 'models', 'doctor', 'trust']);
+const COMMANDS = new Set<Command>(['chat', 'sessions', 'models', 'doctor', 'trust']);
 
 export function parseCliArgs(argv: string[]): CliArgs {
   let parsed;
@@ -55,6 +64,8 @@ export function parseCliArgs(argv: string[]): CliArgs {
         print: { type: 'string', short: 'p' },
         yes: { type: 'boolean', short: 'y' },
         trace: { type: 'string' },
+        continue: { type: 'boolean', short: 'c' },
+        resume: { type: 'string', short: 'r' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -81,6 +92,8 @@ export function parseCliArgs(argv: string[]): CliArgs {
     yes: values.yes ?? false,
     ...(values.print !== undefined ? { print: values.print } : {}),
     ...(values.trace !== undefined ? { trace: values.trace } : {}),
+    ...(values.resume !== undefined ? { resume: values.resume } : {}),
+    continue: values.continue ?? false,
     ...(values.model !== undefined ? { model: values.model } : {}),
     ...(values.provider !== undefined ? { provider: values.provider } : {}),
   };

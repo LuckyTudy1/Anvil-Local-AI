@@ -1,13 +1,21 @@
-import { fstatSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { fstatSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { AnvilError, BRAND, loadConfig, type LoadedConfig } from '@anvil/core';
+import {
+  AnvilError,
+  BRAND,
+  loadConfig,
+  SessionStore,
+  type LoadedConfig,
+  type SavedSession,
+} from '@anvil/core';
 import { HELP, parseCliArgs, type CliArgs } from './args.js';
 import { plainApprover, runAgentPlain, NO_USER_ANSWER } from './commands/agent-plain.js';
 import { runChat } from './commands/chat.js';
 import { runDoctor, runModels, runTrust } from './commands/info.js';
 import { runTui } from './commands/tui.js';
 import { createLineReader } from './lines.js';
+import { SessionRecorder } from './history.js';
 import { createAgentSession } from './session.js';
 import { resolveModelChoice } from './setup.js';
 import { Tracer } from './trace.js';
@@ -46,6 +54,8 @@ export async function main(argv: string[]): Promise<number> {
         return await runTrust(loaded, cwd);
       case 'agent':
         return await runAgent(args, loaded, cwd);
+      case 'sessions':
+        return await runSessions(loaded, cwd);
       case 'chat': {
         const input = createLineReader();
         try {
@@ -81,10 +91,98 @@ function stdinHasData(): boolean {
   }
 }
 
+function sessionsPath(loaded: LoadedConfig): string {
+  return join(loaded.home, 'sessions.db');
+}
+
+function projectKey(cwd: string): string {
+  try {
+    return realpathSync(cwd);
+  } catch {
+    return cwd;
+  }
+}
+
+function age(date: Date): string {
+  const minutes = Math.round((Date.now() - date.getTime()) / 60_000);
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)}h ago`;
+  return `${Math.round(minutes / 1440)}d ago`;
+}
+
+async function runSessions(loaded: LoadedConfig, cwd: string): Promise<number> {
+  const store = await SessionStore.open(sessionsPath(loaded));
+  try {
+    const sessions = store.list(projectKey(cwd), 30);
+    if (sessions.length === 0) {
+      out(fmt.dim('No saved sessions for this project yet.'));
+      return 0;
+    }
+    for (const s of sessions) {
+      out(
+        `${fmt.bold(s.id)}  ${fmt.dim(`${age(s.updatedAt).padEnd(8)} ${String(s.messageCount).padStart(4)} msgs  ${s.model}`)}  ${s.title}`,
+      );
+    }
+    out(
+      fmt.dim(
+        `\nResume one with \`${BRAND.bin} -r <id>\`, or the latest with \`${BRAND.bin} -c\`.`,
+      ),
+    );
+    return 0;
+  } finally {
+    store.close();
+  }
+}
+
+/** Open the session store and find the session to resume, if any was asked for. */
+async function openSessions(
+  args: CliArgs,
+  loaded: LoadedConfig,
+  cwd: string,
+): Promise<{ store?: SessionStore; resumed?: SavedSession }> {
+  const wantResume = args.continue || args.resume !== undefined;
+  if (!loaded.config.sessions.save && !wantResume) return {};
+  const store = await SessionStore.open(sessionsPath(loaded));
+  if (!wantResume) return { store };
+  const summary = args.resume !== undefined ? undefined : store.latest(projectKey(cwd));
+  const resumed = store.load(args.resume ?? summary?.id ?? '');
+  if (!resumed) {
+    store.close();
+    throw new AnvilError(
+      args.resume !== undefined
+        ? `No saved session matches "${args.resume}".`
+        : 'There is no saved session for this project yet.',
+      { hint: `Run \`${BRAND.bin} sessions\` to list saved sessions.` },
+    );
+  }
+  return { store, resumed };
+}
+
 async function runAgent(args: CliArgs, loaded: LoadedConfig, cwd: string): Promise<number> {
   const interactive = args.print === undefined && process.stdin.isTTY && process.stdout.isTTY;
   const info = (line: string) => err(fmt.errDim(line));
   const tracer = args.trace !== undefined ? new Tracer(resolve(args.trace)) : undefined;
+  const { store, resumed } = await openSessions(args, loaded, cwd);
+  try {
+    return await runAgentWith(args, loaded, cwd, { info, tracer, store, resumed, interactive });
+  } finally {
+    store?.close();
+  }
+}
+
+async function runAgentWith(
+  args: CliArgs,
+  loaded: LoadedConfig,
+  cwd: string,
+  ctx: {
+    info: (line: string) => void;
+    tracer: Tracer | undefined;
+    store: SessionStore | undefined;
+    resumed: SavedSession | undefined;
+    interactive: boolean;
+  },
+): Promise<number> {
+  const { info, tracer, store, resumed, interactive } = ctx;
 
   if (interactive) {
     const input = createLineReader();
@@ -97,7 +195,11 @@ async function runAgent(args: CliArgs, loaded: LoadedConfig, cwd: string): Promi
     } finally {
       input.close();
     }
-    await runTui(choice, loaded, cwd, tracer);
+    await runTui(choice, loaded, cwd, {
+      ...(tracer ? { tracer } : {}),
+      ...(store ? { store } : {}),
+      ...(resumed ? { resumed } : {}),
+    });
     return 0;
   }
 
@@ -117,10 +219,21 @@ async function runAgent(args: CliArgs, loaded: LoadedConfig, cwd: string): Promi
     approver: plainApprover(args.yes, (line) => err(line)),
     askUser: () => Promise.resolve(NO_USER_ANSWER),
   });
-  info(`${choice.model} via ${choice.providerId}${args.yes ? ' · auto-approving actions' : ''}`);
-  return await runAgentPlain(session, task, {
-    autoApprove: args.yes,
-    showReasoning: loaded.config.ui.show_reasoning,
-    ...(tracer ? { tracer } : {}),
-  });
+  if (resumed) SessionRecorder.resume(session.agent, resumed);
+  const recorder =
+    store && loaded.config.sessions.save
+      ? new SessionRecorder(store, session.sandbox.root, choice.model, resumed)
+      : undefined;
+  info(
+    `${choice.model} via ${choice.providerId}${args.yes ? ' · auto-approving actions' : ''}${resumed ? ` · continuing "${resumed.title}"` : ''}`,
+  );
+  try {
+    return await runAgentPlain(session, task, {
+      autoApprove: args.yes,
+      showReasoning: loaded.config.ui.show_reasoning,
+      ...(tracer ? { tracer } : {}),
+    });
+  } finally {
+    recorder?.save(session.agent);
+  }
 }
