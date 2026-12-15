@@ -299,3 +299,64 @@ otherwise.
   is what delegation is meant to avoid.
 - Specialists choosing their own tools: not needed until the evals show a
   domain missing a tool.
+
+### D-023 · Skills are listed in the prompt and loaded on demand
+
+**Decision:** A skill is a folder with a `SKILL.md` (front matter `name`
+and `description`, then instructions), under `.anvil/skills/` or
+`~/.anvil/skills/`. The system prompt lists one line per skill. The `skill`
+tool returns the full text, or another file from the skill's folder.
+
+**Why:** Twenty skills pasted into the prompt would cost thousands of
+tokens on every request, which a 7B model with an 8K context cannot afford.
+A one-line index lets the model pick the skill when it needs it. The format
+is the one other agents already use, so existing skills work unchanged. A
+skill is only text, so a project's skills need no trust.
+
+**Alternatives:** Matching skills to the request by keywords or
+embeddings before the model sees it: more machinery, and a wrong match is
+invisible. Skills as slash commands only: the model could not reach for one
+on its own.
+
+### D-024 · An MCP client with no SDK, tools only
+
+**Decision:** Anvil's MCP client is about 550 lines in `@anvil/tools`. It
+speaks JSON-RPC over stdio and Streamable HTTP, protocol `2025-06-18`, and
+supports tools only. Each MCP tool becomes an Anvil tool of kind `network`
+named `<server>_<tool>`, with the server's JSON Schema sent unchanged. It
+asks before every call unless the user allows it. Servers start in parallel
+at session start, and one that fails is reported and skipped.
+
+**Why:** Tools are what a coding agent uses. Resources and prompts overlap
+with `read_file` and skills, and sampling would let a server spend the
+user's local model. The official SDK would add a large dependency tree to a
+single-file binary, for the few messages Anvil needs. Treating every call as
+`network` errs on the side of asking. The server's `readOnlyHint` only
+decides whether a call takes a checkpoint, because a hint from the server is
+not a guarantee.
+
+**Alternatives:** The `@modelcontextprotocol/sdk` package: reconsider if
+Anvil adds resources, prompts or OAuth for remote servers. Starting servers
+on first use: faster startup, but the model must see the tools' schemas in
+its first request anyway.
+
+### D-025 · Plugins are trusted JavaScript modules with a small API
+
+**Decision:** `plugins` lists modules to `import()` at session start. Each
+exports `setup(api)`. The API (version 1) offers `registerTool`, `log`, the
+project root, the config, and Anvil's own `defineTool`, `toolError` and
+`z`. A plugin cannot replace a built-in or MCP tool. A plugin that fails is
+reported and skipped.
+
+**Why:** Plugins run in-process and get the same tool interface as built-in
+tools, so approvals, checkpoints and the text protocol work for them
+unchanged. Passing zod and the helpers through the API means a plugin is a
+single `.mjs` file that works against the single-file binary, where it
+could not import `@anvil/core`. The API is small on purpose: every function
+in it is a promise not to break.
+
+**Alternatives:** Hooks into the agent loop (before and after each tool
+call, on each message): useful, but no eval shows a need yet, and each hook
+is a new way to break the loop. Sandboxing plugins in worker threads or
+separate processes: a plugin the user installed already runs as the user,
+and MCP covers out-of-process tools.

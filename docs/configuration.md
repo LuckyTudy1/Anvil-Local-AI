@@ -126,6 +126,32 @@ Some shell commands are always refused, whatever the config says: `rm -rf /`,
 | `web_fetch`       | `false` | Allow the agent to fetch web pages.      |
 | `command_timeout` | 120     | Seconds before `run_command` is stopped. |
 
+## `[mcp.servers.<name>]`
+
+Tools from [MCP](extending.md#mcp) servers. The name (letters, digits, `-`,
+`_`, at most 32) prefixes the server's tools: `github_create_issue`.
+
+| Key       | Default | Meaning                                                                 |
+| --------- | ------- | ----------------------------------------------------------------------- |
+| `command` |         | Program to start for a local server, spoken to over stdin/stdout.       |
+| `args`    | `[]`    | Its arguments.                                                          |
+| `env`     |         | Extra environment variables for it. `${NAME}` is expanded from yours.   |
+| `url`     |         | A remote server's Streamable HTTP endpoint, instead of `command`.       |
+| `headers` |         | HTTP headers for `url`, such as `Authorization`. `${NAME}` is expanded. |
+| `enabled` | `true`  | `false` keeps the entry but does not start the server.                  |
+| `timeout` | 60      | Seconds a single tool call may take.                                    |
+
+Set exactly one of `command` and `url`.
+
+## `plugins`
+
+A top-level list of [plugin](extending.md#plugins) modules: file paths
+(absolute, `~/…`, or relative to `~/.anvil`) or package names.
+
+```toml
+plugins = ["~/anvil-plugins/word-count.mjs"]
+```
+
 ## `[checkpoints]`, `[ui]`
 
 ```toml
@@ -146,7 +172,8 @@ security, and prints a warning:
   server it chose;
 - any `permissions.tools` entry set to `allow`;
 - `permissions.shell.allow`;
-- `tools.web_fetch = true`.
+- `tools.web_fetch = true`;
+- `[mcp]` and `plugins`, which would start programs or load code.
 
 Everything else, including stricter permissions, applies immediately.
 `anvil trust` records the project's real path in `~/.anvil/trusted.json`.

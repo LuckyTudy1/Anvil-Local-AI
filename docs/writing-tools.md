@@ -32,7 +32,7 @@ export const wordCountTool = defineTool({
 });
 ```
 
-Register it by adding it to the list that `builtinTools()` returns in `packages/tools/src/index.ts`. The plugin API (M5) will let you do this without changing Anvil.
+To ship it without changing Anvil, put it in a plugin: see [Extending Anvil](extending.md#plugins). To make it built in, add it to the list that `builtinTools()` returns in `packages/tools/src/index.ts`.
 
 ## Two phases: prepare, then run
 
