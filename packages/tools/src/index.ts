@@ -1,0 +1,49 @@
+import type { AnyTool } from '@anvil/core';
+import { askUserTool } from './ask_user.js';
+import { editFileTool } from './edit_file.js';
+import { gitTool } from './git.js';
+import { globTool } from './glob.js';
+import { grepTool } from './grep.js';
+import { listDirTool } from './list_dir.js';
+import { readFileTool } from './read_file.js';
+import { runCommandTool } from './run_command.js';
+import { writeFileTool } from './write_file.js';
+
+export {
+  askUserTool,
+  editFileTool,
+  gitTool,
+  globTool,
+  grepTool,
+  listDirTool,
+  readFileTool,
+  runCommandTool,
+  writeFileTool,
+};
+export {
+  findMatch,
+  closestRegion,
+  reindent,
+  similarity,
+  type Match,
+  type MatchOutcome,
+} from './edit/match.js';
+export { runShell, type CommandResult } from './run_command.js';
+export { fileDiff, diffStat } from './util/diff.js';
+export { truncateMiddle, findElision } from './util/text.js';
+export { walk, ALWAYS_SKIP, type WalkEntry } from './util/walk.js';
+
+/** Every built-in tool, in the order they are presented to models. */
+export function builtinTools(): AnyTool[] {
+  return [
+    listDirTool,
+    readFileTool,
+    globTool,
+    grepTool,
+    editFileTool,
+    writeFileTool,
+    runCommandTool,
+    askUserTool,
+    gitTool,
+  ];
+}
