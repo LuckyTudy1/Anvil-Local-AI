@@ -360,6 +360,43 @@ describe('edit_file deleted-definition warning', () => {
   });
 });
 
+describe('edit_file repeated tail', () => {
+  const mean =
+    '/** Mean. */\nexport function mean(values) {\n  return values.reduce((s, v) => s + v, 0) / values.length;\n}\n';
+  const median =
+    'export function median(values) {\n  const sorted = [...values].sort((a, b) => a - b);\n  return sorted[Math.floor(sorted.length / 2)];\n}';
+  const mode = '/** Mode. */\nexport function mode(values) {\n  return values[0];\n}';
+
+  it('keeps one copy when <replace> repeats the code after the search text', async () => {
+    // A 7B anchored on the comment and pasted the whole function after it again.
+    const { root, ctx } = await project({
+      'stats.js': `${mean}\n/** Median. */\n${median}\n`,
+    });
+    const result = await call(
+      editFileTool,
+      {
+        path: 'stats.js',
+        search: '/** Median. */',
+        replace: `/** Median. */\n${median}\n\n${mode}`,
+      },
+      ctx,
+    );
+    expect(await readFile(join(root, 'stats.js'), 'utf8')).toBe(
+      `${mean}\n/** Median. */\n${median}\n\n${mode}\n`,
+    );
+    expect(result.content).toMatch(/repeated 4 lines .* kept one copy of median instead of two/);
+    expect(result.content).not.toContain('defined twice');
+  });
+
+  it('leaves edits alone when the repeated lines do not duplicate a definition', async () => {
+    const { root, ctx } = await project({ 'a.txt': 'x\nline one\nline two\n' });
+    await call(editFileTool, { path: 'a.txt', search: 'x', replace: 'x\nline one\nline two' }, ctx);
+    expect(await readFile(join(root, 'a.txt'), 'utf8')).toBe(
+      'x\nline one\nline two\nline one\nline two\n',
+    );
+  });
+});
+
 describe('run_tests', () => {
   it('detects the test command from project files', async () => {
     const detect = async (files: Record<string, string>, configured?: string) =>

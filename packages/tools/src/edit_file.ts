@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { postEditWarnings } from './edit/checks.js';
 import { removedDefinitions } from './edit/definitions.js';
 import { findMatch } from './edit/match.js';
+import { absorbRepeatedTail } from './edit/overlap.js';
 import { diffStat, fileDiff } from './util/diff.js';
 import { resolvePath } from './util/paths.js';
 import { detectEol, findElision, fromLf, toLf, writeFileAtomic } from './util/text.js';
@@ -13,7 +14,7 @@ export const editFileTool = defineTool({
   description: [
     'Change part of an existing file by replacing an exact block of text.',
     '<search> must be copied exactly from the file, including indentation, and must match only one place: include a few unchanged lines around the change if needed.',
-    '<replace> is the new text for that block: everything in <search> is removed, so to add code next to existing code, repeat the existing code in <replace>. Write complete code; never use placeholders like "// ... existing code ...".',
+    '<replace> is the new text for that block: everything in <search> is removed, so to add code next to existing code, repeat the <search> text in <replace> and add the new code before or after it. Do not copy any other existing code into <replace>. Write complete code; never use placeholders like "// ... existing code ...".',
     'To change several places, make several edit_file calls.',
   ].join(' '),
   input: z.object({
@@ -77,7 +78,8 @@ export const editFileTool = defineTool({
 
     const outcome = findMatch(content, search, replace);
     if (!outcome.ok) return toolError(`Could not edit ${rel}. ${outcome.message}`);
-    const { match } = outcome;
+    const absorbed = absorbRepeatedTail(content, outcome.match);
+    const match = absorbed?.match ?? outcome.match;
     const updated = content.slice(0, match.start) + match.replacement + content.slice(match.end);
     const diff = fileDiff(rel, content, updated);
     const note =
@@ -87,6 +89,9 @@ export const editFileTool = defineTool({
       removed.length > 0
         ? ` Note: this edit deleted ${removed.join(', ')}. If you meant to keep ${removed.length === 1 ? 'it' : 'them'}, add ${removed.length === 1 ? 'it' : 'them'} back now.`
         : '';
+    const absorbedNote = absorbed
+      ? ` Note: <replace> repeated ${absorbed.lines} lines that already follow the <search> text, so Anvil kept one copy of ${absorbed.names.join(', ')} instead of two. Next time put only the <search> text and the new code in <replace>.`
+      : '';
 
     return {
       preview: { title: `Edit ${rel}`, diffs: [diff], reason: 'changes a file' },
@@ -96,9 +101,10 @@ export const editFileTool = defineTool({
         ctx.session.filesRead.add(rel);
         const warnings = await postEditWarnings(ctx, rel, content, updated);
         return {
-          content: [`Edited ${rel}${note}: ${diffStat(diff)}.${removedNote}`, ...warnings].join(
-            '\n',
-          ),
+          content: [
+            `Edited ${rel}${note}: ${diffStat(diff)}.${removedNote}${absorbedNote}`,
+            ...warnings,
+          ].join('\n'),
           summary: `${diffStat(diff)}${removed.length > 0 ? `, deleted ${removed.join(', ')}` : ''}`,
           diffs: [diff],
         };

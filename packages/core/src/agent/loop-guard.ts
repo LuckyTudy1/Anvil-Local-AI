@@ -62,9 +62,17 @@ export class LoopGuard {
     if (count >= WARN_AT) {
       return {
         action: 'warn',
-        note: `This is the same error for the ${count}th time. Repeating the same fix will not work. Re-read the relevant code and try a different fix.`,
+        note: `This is the same error for the ${ordinal(count)} time. Repeating the same fix will not work. Re-read the relevant code and try a different fix.`,
       };
     }
     return { action: 'ok' };
   }
+}
+
+/** 3 → "3rd", 11 → "11th", 22 → "22nd". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  const suffix = ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th';
+  return `${n}${suffix}`;
 }

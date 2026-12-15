@@ -13,6 +13,7 @@ import {
   scriptedCall,
   ScriptedProvider,
   scriptedText,
+  ordinal,
   unappliedChangeNudge,
   type AgentEvent,
   type AnyTool,
@@ -591,6 +592,25 @@ describe('task list reminder', () => {
     expect(end(events)).toMatchObject({ reason: 'done' });
     agent.clear();
     expect(agent.todos).toEqual([]);
+  });
+});
+
+describe('ordinal', () => {
+  it('writes English ordinals', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual([
+      '1st',
+      '2nd',
+      '3rd',
+      '4th',
+      '11th',
+      '12th',
+      '13th',
+      '21st',
+      '22nd',
+      '23rd',
+      '101st',
+      '111th',
+    ]);
   });
 });
 
