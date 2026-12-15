@@ -1,3 +1,4 @@
+import { relative } from 'node:path';
 import { createElement } from 'react';
 import { render } from 'ink';
 import { BRAND, type LoadedConfig } from '@anvil/core';
@@ -34,6 +35,11 @@ export async function runTui(
   controller.showLines([
     `${BRAND.name} ${VERSION}`,
     `${choice.model} via ${choice.providerId} · context ${formatTokens(p.contextWindow)} · ${p.toolMode} tool calls · ${session.sandbox.root}`,
+    ...(session.instructionSources.length > 0
+      ? [`Instructions: ${session.instructionSources.map((p) => relative(cwd, p) || p).join(', ')}`]
+      : [
+          `No ${BRAND.instructionsFile} yet: /init writes one so future sessions start with context.`,
+        ]),
     session.checkpoints
       ? 'Changes are checkpointed: /undo reverts the last turn.'
       : 'Checkpoints are off: /undo is unavailable.',

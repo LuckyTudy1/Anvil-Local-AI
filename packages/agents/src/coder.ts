@@ -1,5 +1,5 @@
 import { platform, release } from 'node:os';
-import type { AnyTool, ModelTier } from '@anvil/core';
+import { BRAND, type AnyTool, type ModelTier } from '@anvil/core';
 import { builtinTools } from '@anvil/tools';
 import { renderPrompt } from './prompts.js';
 
@@ -13,6 +13,16 @@ export interface PromptEnvironment {
 function describeOs(): string {
   const names: Record<string, string> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' };
   return `${names[platform()] ?? platform()} ${release()}`;
+}
+
+/** The prompt for /init: explore the project and write its instructions file. */
+export function initPrompt(existing?: string): string {
+  return renderPrompt('init', {
+    file: BRAND.instructionsFile,
+    existing: existing
+      ? `\n\n${BRAND.instructionsFile} already exists. Read it first, keep what is still correct, and improve the rest.`
+      : '',
+  });
 }
 
 /** The shell run_command uses on this platform. */

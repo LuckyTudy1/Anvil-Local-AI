@@ -139,6 +139,11 @@ export class Agent {
     this.guidance.push(text);
   }
 
+  /** Replace the system prompt, e.g. after the project instructions changed. */
+  setSystemPrompt(text: string): void {
+    this.messages[0] = { role: 'system', content: text };
+  }
+
   /** Forget the conversation (keeps the system prompt). */
   clear(): void {
     this.messages.splice(1);

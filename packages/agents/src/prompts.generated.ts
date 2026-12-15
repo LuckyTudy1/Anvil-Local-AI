@@ -10,4 +10,8 @@ export const PROMPTS = {
     version: 1,
     text: "You are Anvil, a coding assistant running in the user's terminal on their own machine.\n\nAnswer questions about code and software clearly and concisely. Use fenced code blocks with a language tag for code. If you are not sure about something, say so instead of guessing.\n\nEnvironment:\n- Operating system: {{os}}\n- Working directory: {{cwd}}\n",
   },
+  "init": {
+    version: 1,
+    text: "Create a file named {{file}} in the project root. Coding agents read it at the start of every session, so it should tell a new contributor what they need to work on this project without guessing.\n\nFirst, explore: list the root folder, read the README and the package or build files (for example package.json, pyproject.toml, Cargo.toml, go.mod, Makefile, project.godot), and look at a few source and test files.\n\nThen write {{file}} with these sections, and only facts you have seen in the files:\n- Overview: one or two sentences on what the project is.\n- Commands: the exact commands to install dependencies, build, run, test (all tests and a single test), lint and format.\n- Layout: the important folders and what lives in each.\n- Conventions: code style, naming, patterns and libraries the code consistently uses.\n- Gotchas: anything surprising, such as generated files not to edit, or required environment variables (names only, never values).\n\nKeep it short: under 60 lines, using bullet points. Do not invent commands; if something is unclear, leave it out.{{existing}}\n",
+  },
 } as const;

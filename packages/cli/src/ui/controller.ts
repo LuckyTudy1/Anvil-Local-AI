@@ -1,4 +1,8 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { initPrompt } from '@anvil/agents';
 import {
+  BRAND,
   errorMessage,
   type AgentEvent,
   type ApprovalAnswer,
@@ -56,6 +60,7 @@ export interface UiState {
 
 export const COMMANDS: Array<[string, string]> = [
   ['/help', 'show commands and keys'],
+  ['/init', 'explore the project and write ANVIL.md for future sessions'],
   ['/undo', 'restore files to before the last turn that changed them'],
   ['/clear', 'start a new conversation (files are not touched)'],
   ['/context', 'show how full the context window is (alias /cost)'],
@@ -261,9 +266,29 @@ export class UiController {
         if (this.state.running) return busy();
         void this.undo();
         return true;
+      case '/init':
+        if (this.state.running) return busy();
+        this.turnPromise = this.init();
+        return true;
       default:
         this.notice('warn', `Unknown command ${name}. Type /help for the list.`);
         return false;
+    }
+  }
+
+  private async init(): Promise<void> {
+    const path = join(this.session.sandbox.root, BRAND.instructionsFile);
+    const existing = await readFile(path, 'utf8').then(
+      (text) => text,
+      () => undefined,
+    );
+    await this.runTurn(initPrompt(existing), '/init');
+    const sources = await this.session.reloadInstructions();
+    if (sources.includes(path)) {
+      this.notice(
+        'info',
+        `Loaded ${BRAND.instructionsFile} into this session's instructions. Review and edit it freely.`,
+      );
     }
   }
 
@@ -296,8 +321,8 @@ export class UiController {
 
   // --- running a turn ---
 
-  private async runTurn(text: string): Promise<void> {
-    this.push({ kind: 'user', text });
+  private async runTurn(text: string, display = text): Promise<void> {
+    this.push({ kind: 'user', text: display });
     const notes = this.pendingNotes.splice(0);
     const input =
       notes.length > 0 ? `${notes.map((n) => `[Note: ${n}]`).join('\n')}\n\n${text}` : text;

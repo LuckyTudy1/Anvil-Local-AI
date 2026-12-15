@@ -175,4 +175,21 @@ describe('UiController', () => {
     controller.submit('/exit');
     expect(controller.getState().exiting).toBe(true);
   });
+
+  it('/init writes ANVIL.md and loads it into the system prompt', async () => {
+    const { controller, provider, session } = await setup([
+      [scriptedCall('write_file', { path: 'ANVIL.md', content: '# Notes\n- Test: npm test\n' })],
+      [scriptedText('Wrote ANVIL.md.')],
+    ]);
+    expect(session.agent.messages[0]!.content).not.toContain('Test: npm test');
+    controller.submit('/init');
+    await waitFor(controller, (s) => s.approval !== undefined);
+    controller.answerApproval({ kind: 'yes' });
+    await controller.idle();
+    expect(provider.requests[0]!.messages[1]!.content).toContain('Create a file named ANVIL.md');
+    expect(controller.getState().done[0]).toMatchObject({ kind: 'user', text: '/init' });
+    expect(session.agent.messages[0]!.content).toContain('# Project instructions');
+    expect(session.agent.messages[0]!.content).toContain('- Test: npm test');
+    expect(notices(controller.getState()).at(-1)).toMatch(/^Loaded ANVIL\.md/);
+  });
 });

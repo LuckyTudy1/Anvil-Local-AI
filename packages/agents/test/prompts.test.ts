@@ -1,7 +1,17 @@
 import { execFileSync } from 'node:child_process';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { coderSystemPrompt, promptVersion, renderPrompt, selectTools } from '../src/index.js';
+import {
+  coderSystemPrompt,
+  initPrompt,
+  loadInstructions,
+  promptVersion,
+  renderPrompt,
+  selectTools,
+} from '../src/index.js';
 
 describe('prompts', () => {
   it('generated module matches the Markdown sources', () => {
@@ -37,5 +47,30 @@ describe('coder agent', () => {
     expect(small).not.toContain('git');
     expect(small).toEqual(expect.arrayContaining(['read_file', 'edit_file', 'run_command']));
     expect(large).toContain('git');
+  });
+});
+
+describe('project instructions', () => {
+  it('prefers ANVIL.md, falls back to AGENTS.md, and adds personal instructions', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'anvil-instr-'));
+    const home = await mkdtemp(join(tmpdir(), 'anvil-home-'));
+    expect(await loadInstructions(root, home)).toEqual({ text: '', sources: [] });
+
+    await writeFile(join(root, 'AGENTS.md'), 'Use pnpm.\n');
+    expect((await loadInstructions(root)).text).toBe('Use pnpm.');
+
+    await writeFile(join(root, 'ANVIL.md'), 'Run `make test`.\n');
+    await writeFile(join(home, 'ANVIL.md'), 'Answer in British English.');
+    const loaded = await loadInstructions(root, home);
+    expect(loaded.text).toBe(
+      'Run `make test`.\n\nPersonal preferences of this user:\nAnswer in British English.',
+    );
+    expect(loaded.sources).toEqual([join(root, 'ANVIL.md'), join(home, 'ANVIL.md')]);
+  });
+
+  it('renders the /init prompt for new and existing files', () => {
+    expect(initPrompt()).toContain('Create a file named ANVIL.md');
+    expect(initPrompt()).not.toContain('already exists');
+    expect(initPrompt('# old')).toMatch(/ANVIL\.md already exists\. Read it first/);
   });
 });
