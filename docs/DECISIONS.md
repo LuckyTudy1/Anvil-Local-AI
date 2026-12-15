@@ -157,3 +157,65 @@ redraw cost does not grow with the length of the session. The cost is that
 Ctrl+O (full output) applies to entries printed after the toggle, not to
 ones already in the scrollback. The UI state lives in a plain
 `UiController` class, so all of the behaviour is tested without a terminal.
+
+### D-018 · Tree-sitter through `@vscode/tree-sitter-wasm`
+
+**Decision:** The code index uses the `web-tree-sitter` runtime and grammars
+that `@vscode/tree-sitter-wasm` ships (MIT, maintained by the VS Code team).
+Definitions are found by node type for each language, and references are
+every identifier node. GDScript and Lua have no grammar there and use a
+regex fallback.
+
+**Why:** Grammar `.wasm` files must match the runtime's ABI. Separate
+`tree-sitter-*` npm packages each pin their own versions, often ship no
+`.wasm`, and break in combination. This package builds the runtime and 11
+grammars (TypeScript, TSX, JavaScript, Python, Go, Rust, Java, C#, C++,
+Ruby, PHP) together. It needs no native build, so `bun build --compile` (M6)
+stays possible. The bundle copies the `.wasm` files into `dist/wasm/`.
+
+**Trade-off:** Treating every identifier as a reference over-counts. A local
+variable named `text` looks like a use of any `text` defined elsewhere.
+Ranking weights compensate (D-019). Aider's tag queries count only call and
+type references, which is more precise, but they need a hand-written query
+for each language.
+
+### D-019 · The repo map is built once per session, into the system prompt
+
+**Decision:** At session start, Anvil indexes the project and puts a ranked
+map of definitions in the system prompt. The ranking is PageRank over "file
+A uses a name that file B defines", as in Aider. The budget is 1k tokens for
+small models, 2k for medium and 4k for large, capped at 10% of the context
+window. The map is rebuilt only on `/clear` and `/map`, not every turn.
+`find_symbol` and `file_outline` read the live index for current
+information. `anvil map [names…]` prints the map.
+
+**Why:** Local servers (llama.cpp, Ollama, LM Studio) reuse their KV cache
+for a matching prompt prefix. On CPU, prompt processing runs at about 30
+tokens/s, so a system prompt that changed every turn would cost a minute or
+more per step. Aider re-ranks the map for every message, which suits hosted
+models but not this hardware.
+
+**Ranking weights:** Definitions other files cannot use get ×0.02: TS
+`private` and `protected` members, and unexported top-level names in
+modules that have exports. Definitions in test files get ×0.05, and short
+lowercase member names (`get`, `set`, `push`) get ×0.1. Penalised edges keep
+their low weight instead of being normalised up. A file's leftover rank
+restarts like a dangling node's, so a file whose only edge points at a
+private `set()` does not pass all its rank to it.
+
+### D-020 · Sessions in SQLite, and compaction by summary
+
+**Decision:** Conversations are saved after every turn to
+`~/.anvil/sessions.db` through `node:sqlite`. `-c` continues the latest
+session in this project and `-r <id>` resumes a chosen one. When the
+estimated prompt passes 90% of the input budget, the agent summarises the
+older part of the history (`prompts/compact.md`). It keeps the most recent
+~35% verbatim and repeats the user's current request word for word.
+`/compact` does this on demand.
+
+**Why:** `node:sqlite` is built into Node 22, so there is no native
+dependency. Its ExperimentalWarning is suppressed only for that import.
+Summarising beats dropping old turns: a 7B model loses the task as soon as
+the original request falls out of context. Repeating the request verbatim
+stops the summary from paraphrasing the task into something else. The tail
+never starts with a tool result, which strict chat templates reject.
