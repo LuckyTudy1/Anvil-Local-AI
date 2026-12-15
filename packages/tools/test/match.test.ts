@@ -45,6 +45,21 @@ describe('findMatch', () => {
     }
   });
 
+  it('names the nearest lines that tell two copies apart', () => {
+    const block = 'if (a) {\n  run();\n}\n\n';
+    const outcome = findMatch(
+      `function one() {\n${block}}\nfunction two() {\n${block}}\n`,
+      'run();',
+      'go();',
+    );
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.message).toContain(
+        'The nearest lines that differ are above them: line 1 is "function one() {"; line 7 is "function two() {". Extend <search> up to the line of the place you mean.',
+      );
+    }
+  });
+
   it('ignores trailing whitespace', () => {
     expect(strategy(file, 'function b() {   \n  return 2;')).toBe('trailing-whitespace');
   });

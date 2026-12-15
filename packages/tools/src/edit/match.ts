@@ -137,7 +137,7 @@ function windowToMatch(
   return { start, end: Math.min(end, content.length), replacement, strategy };
 }
 
-function ambiguous(windows: Array<[number, number]>): MatchOutcome {
+function ambiguous(windows: Array<[number, number]>, lines: readonly string[]): MatchOutcome {
   const where = windows
     .slice(0, 5)
     .map(([a, b]) => lineRangeText(a, b))
@@ -145,8 +145,35 @@ function ambiguous(windows: Array<[number, number]>): MatchOutcome {
   return {
     ok: false,
     kind: 'ambiguous',
-    message: `The search text matches ${windows.length} places (${where}). Include more surrounding lines in <search> so it matches exactly one place.`,
+    message: `The search text matches ${windows.length} places (${where}). Include more surrounding lines in <search> so it matches exactly one place.${distinguishing(lines, windows)}`,
   };
+}
+
+/**
+ * The nearest non-blank lines, above or below, that differ between the
+ * matched places. When a file holds the same block twice (often a copy the
+ * model made), a 7B keeps adding lines that are also identical; naming the
+ * lines that tell the places apart gets it out of that loop.
+ */
+function distinguishing(lines: readonly string[], windows: Array<[number, number]>): string {
+  if (windows.length > 3) return '';
+  for (let distance = 1; distance <= 8; distance++) {
+    for (const side of ['above', 'below'] as const) {
+      const picks = windows.map(([from, to]) =>
+        side === 'above' ? from - distance : to - 1 + distance,
+      );
+      if (picks.some((i) => i < 0 || i >= lines.length)) continue;
+      const texts = picks.map((i) => lines[i]!.trim());
+      if (texts.some((text) => text === '') || new Set(texts).size !== texts.length) continue;
+      const parts = picks.map((i, k) => `line ${i + 1} is "${clip(texts[k]!)}"`);
+      return ` The nearest lines that differ are ${side} them: ${parts.join('; ')}. Extend <search> ${side === 'above' ? 'up' : 'down'} to the line of the place you mean.`;
+    }
+  }
+  return '';
+}
+
+function clip(text: string): string {
+  return text.length > 80 ? `${text.slice(0, 77)}...` : text;
 }
 
 const LINE_NUMBER_PREFIX = /^\s*\d+(?:\t|: |\| |→ ?|\s{2,})/;
@@ -224,7 +251,7 @@ function locate(
       const startLine = lineOf(at);
       positions.push([startLine, lineOf(at + search.length - 1) + 1]);
     }
-    return ambiguous(positions);
+    return ambiguous(positions, file.lines);
   }
 
   const file = indexLines(content);
@@ -242,7 +269,7 @@ function locate(
       ok: true,
       match: windowToMatch(file, content, windows[0]!, trimmedReplace, tag('trailing-whitespace')),
     };
-  if (windows.length > 1) return ambiguous(windows);
+  if (windows.length > 1) return ambiguous(windows, file.lines);
 
   // 3. Indentation ignored; the replacement is re-indented to fit.
   windows = windowsMatching(file, searchLines, (a, b) => a.trim() === b.trim());
@@ -254,7 +281,7 @@ function locate(
       match: windowToMatch(file, content, windows[0]!, replacement, tag('indentation')),
     };
   }
-  if (windows.length > 1) return ambiguous(windows);
+  if (windows.length > 1) return ambiguous(windows, file.lines);
 
   // 4. Blank lines ignored.
   windows = windowsIgnoringBlankLines(file, searchLines);
@@ -266,7 +293,7 @@ function locate(
       match: windowToMatch(file, content, windows[0]!, replacement, tag('blank-lines')),
     };
   }
-  if (windows.length > 1) return ambiguous(windows);
+  if (windows.length > 1) return ambiguous(windows, file.lines);
   return undefined;
 }
 
