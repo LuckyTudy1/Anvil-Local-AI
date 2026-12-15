@@ -29,14 +29,14 @@ Your brief asked me to raise architectural questions before building. You were
 away and asked me to decide, so here are the answers I chose. Each one is
 logged in DECISIONS.md and is cheap to reverse.
 
-| Question                           | Decision                                                                                                                                                                                                                                                                                                  |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Licence                            | **Apache-2.0**. It is as permissive as MIT and adds an explicit patent grant, which matters for an AI tool that companies will embed. Aider and Cline use it too.                                                                                                                                         |
-| Name                               | Kept **Anvil**, but every user-visible spelling comes from one module (`packages/core/src/brand.ts`). **Collision warning:** Foundry ships a widely installed `anvil` binary (an Ethereum dev node). Decide on the final name before the first public release.                                            |
-| SQLite driver                      | **`node:sqlite`** (built into Node ≥22.13), behind a small driver interface, instead of `better-sqlite3`. `better-sqlite3` is a native addon: it needs node-gyp on Windows and does not work with `bun build --compile`. The interface also has a `bun:sqlite` implementation path for the single binary. |
-| TypeScript version                 | **6.0.x**, not 7.x. `typescript-eslint` (needed for type-aware lint rules such as `no-floating-promises`) supports `<6.1`.                                                                                                                                                                                |
-| Package builds                     | Workspace packages export their TypeScript source (the "internal packages" pattern). Dev runs through `tsx`, tests through Vitest, and releases are bundled by esbuild, later `bun build --compile`. There is no per-package `tsc` emit step to keep in order.                                            |
-| Where the provider interface lives | In `@anvil/core` (`core/src/model.ts`), re-exported by `@anvil/providers`. The agent loop in core needs the contract, so the contract has to live in core or below it. Putting it in providers would create a cycle.                                                                                      |
+| Question                           | Decision                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Licence                            | **Apache-2.0**. It is as permissive as MIT and adds an explicit patent grant, which matters for an AI tool that companies will embed. Aider and Cline use it too.                                                                                                                                             |
+| Name                               | Kept **Anvil**, but every user-visible spelling comes from one module (`packages/core/src/brand.ts`). **Collision warning:** Foundry ships a widely installed `anvil` binary (an Ethereum dev node). Decide on the final name before the first public release.                                                |
+| SQLite driver                      | **`node:sqlite`** (built into Node ≥22.13), behind a small driver interface, instead of `better-sqlite3`. `better-sqlite3` is a native addon: it needs node-gyp on Windows and does not work with `bun build --compile`. Bun implements `node:sqlite` too, so the single binary uses the same driver (D-028). |
+| TypeScript version                 | **6.0.x**, not 7.x. `typescript-eslint` (needed for type-aware lint rules such as `no-floating-promises`) supports `<6.1`.                                                                                                                                                                                    |
+| Package builds                     | Workspace packages export their TypeScript source (the "internal packages" pattern). Dev runs through `tsx`, tests through Vitest, and releases are bundled by esbuild, later `bun build --compile`. There is no per-package `tsc` emit step to keep in order.                                                |
+| Where the provider interface lives | In `@anvil/core` (`core/src/model.ts`), re-exported by `@anvil/providers`. The agent loop in core needs the contract, so the contract has to live in core or below it. Putting it in providers would create a cycle.                                                                                          |
 
 ## 3. Pushback: where the brief is wrong or too optimistic
 
@@ -330,6 +330,13 @@ turn(user msg):
   which also deletes files the turn created. `/rewind` restores any checkpoint.
 - **No silent egress:** only providers you configured globally are contacted.
   `web_fetch` is off by default.
+- **Command sandbox (M6, opt-in):** with `sandbox.mode = "docker"`, shell
+  commands and test runs each get a throwaway container. It sees only the
+  project, has no network and none of your environment variables, and
+  cannot write to `.git` or `.anvil`, which would let it run code on the host
+  later through a git hook or a looser config. If Docker is not available,
+  the session fails to start rather than run the commands on the host
+  (D-027).
 
 ## 10. Context management (M2)
 

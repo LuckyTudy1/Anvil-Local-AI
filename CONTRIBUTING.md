@@ -13,6 +13,8 @@ pnpm install
 pnpm check               # typecheck + lint + format check + tests
 pnpm anvil --help        # run the CLI from source (via tsx)
 pnpm build               # bundle to packages/cli/dist/anvil.mjs
+pnpm --filter @anvil/cli compile          # single-file executable for this machine (needs bun)
+pnpm --filter @anvil/cli compile --all    # every release target
 ```
 
 You need Node 22.13 or newer and git. To try Anvil against a real model you also
@@ -24,10 +26,10 @@ need a local model server; see the README.
 | -------------------- | --------------------------------------------------------------------------------------------- |
 | `packages/core`      | Contracts (messages, provider, tools), config, agent loop, permissions, checkpoints, sessions |
 | `packages/providers` | Ollama and OpenAI-compatible adapters, model profiles, the text tool-call protocol            |
-| `packages/tools`     | Built-in tools, one file each                                                                 |
+| `packages/tools`     | Built-in tools, one file each; the MCP client and the Docker sandbox                          |
 | `packages/index`     | tree-sitter symbol index and repo map                                                         |
 | `packages/agents`    | System prompts (`prompts/*.md`) and agent definitions                                         |
-| `packages/cli`       | Terminal UI, headless mode, commands                                                          |
+| `packages/cli`       | Terminal UI, headless mode, commands, the setup wizard                                        |
 | `packages/evals`     | Benchmark harness and task suite                                                              |
 
 ## Ground rules
@@ -49,10 +51,23 @@ need a local model server; see the README.
 
 A tool is a single file in `packages/tools/src/` that exports a `Tool`: a name,
 a description written for a small model, a Zod input schema, an example, and
-`execute()`. See `docs/writing-tools.md` (from M1 on) and any existing tool.
+`prepare()`. See [docs/writing-tools.md](docs/writing-tools.md) and any existing tool.
 
 ## Reporting model misbehaviour
 
 The most useful bug report is a raw transcript. If a model emits a tool call
 that Anvil fails to parse, please attach the exact text. It becomes a test
 fixture.
+
+## Releasing
+
+1. Set `version` in `packages/cli/package.json` (for example `0.1.0`) and
+   give that version's section in `CHANGELOG.md` a date.
+2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
+3. The Release workflow checks that the tag matches the version, compiles
+   the executables, runs the Linux x64, macOS arm64 and Windows x64 ones, and
+   creates a **draft** release with the binaries and `SHA256SUMS`.
+4. Read the draft and publish it.
+
+The Linux arm64 and macOS x64 executables are built the same way but no
+standard runner can start them, so test them by hand when you can.

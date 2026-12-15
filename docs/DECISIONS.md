@@ -451,3 +451,30 @@ fails. An untrusted project config cannot change `[sandbox]`.
 - Running the whole agent in a container: it protects the same things, but
   the TUI, the model server connection and the user's config would all
   have to go in too.
+
+### D-028 · Single-file executables with `bun build --compile`, grammars embedded
+
+**Decision:** Release binaries come from `bun build --compile` on the
+esbuild bundle. The tree-sitter runtime and grammars are added as embedded
+assets under `wasm/`, where `@anvil/index` already looks next to the
+running script, so nothing about the code changes. One Linux job
+cross-compiles all five targets. The three that standard GitHub runners can
+start are smoke-tested (version, repo map, sessions), and the release is
+created as a draft.
+
+**Why:** The brief asked for single binaries. Bun's runtime implements what
+Anvil uses, including `node:sqlite`, which was the open question. Checked
+here: the compiled Linux binary runs the TUI, a headless agent turn with a
+sandboxed command, the repo map with embedded grammars, and sessions.
+Embedding keeps it to one file (about 110–135 MB, mostly the runtime and
+19 MB of grammars) instead of a binary plus a folder that people separate.
+A draft release lets a person look before anything is published.
+
+**Alternatives:**
+
+- Node's single executable applications: they need a CommonJS bundle and a
+  postject step per platform, and cannot cross-compile.
+- Shipping the bundle plus a `wasm/` folder in an archive: it is smaller,
+  but breaks when the files get separated, and still needs Node 22.13+.
+- Publishing to npm: still planned, once the project has its final name
+  (D-002).

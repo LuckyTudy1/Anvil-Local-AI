@@ -6,7 +6,7 @@ breaks, and reports back. It runs against models on **your own machine** by
 default, through Ollama, LM Studio, llama.cpp or vLLM. You need no API key and
 no code leaves the machine.
 
-> **Status: early development.** Milestone progress is tracked in
+> **Status: pre-release (0.1.0).** Milestone progress is tracked in
 > [docs/ROADMAP.md](docs/ROADMAP.md), and per-milestone reports are in
 > [docs/milestones/](docs/milestones/). The architecture is described in
 > [docs/DESIGN.md](docs/DESIGN.md).
@@ -32,25 +32,32 @@ small models:
 
 ## Quick start
 
-You need Node 22.13+ and a local model server.
+You need a model. A local server is the default: Ollama is the easiest.
 
 ```bash
-# 1. A model server. Ollama is the easiest:
-ollama pull qwen2.5-coder:7b        # or :14b / :32b if you have the memory
-
-# 2. Anvil, from source for now:
+# 1. Anvil. Release binaries need nothing else installed:
+#    download anvil-<os>-<arch> from the Releases page, make it executable,
+#    and put it on your PATH as `anvil`. Or build from source (Node 22.13+):
 git clone <this repo> anvil && cd anvil
 corepack enable && pnpm install && pnpm build
-node packages/cli/dist/anvil.mjs doctor     # checks what it can see
+alias anvil="node $PWD/packages/cli/dist/anvil.mjs"
+
+# 2. Pick a model and, optionally, the Docker sandbox:
+anvil setup
 
 # 3. In your project:
 cd ~/code/my-project
-node ~/anvil/packages/cli/dist/anvil.mjs
+anvil
 ```
 
-On first run Anvil probes `localhost` for Ollama (:11434), LM Studio (:1234)
-and llama.cpp (:8080), lists the models it finds, and offers to save your choice
-to `~/.anvil/config.toml`.
+`anvil setup` suggests a local model that fits your memory
+(`qwen2.5-coder:7b` on 16 GB, `qwen3-coder:30b` on 32 GB), lists the models
+it finds on Ollama (:11434), LM Studio (:1234) and llama.cpp (:8080), and can
+download its suggestion through Ollama. It can also set up a hosted provider
+instead. `anvil doctor` shows what Anvil can see.
+
+On macOS, a downloaded binary is quarantined until you clear it:
+`xattr -d com.apple.quarantine anvil`.
 
 ## Using it
 
@@ -104,6 +111,45 @@ context_window = 24576   # raise if you have the RAM
 A project's own config can only make settings **stricter** until you run
 `anvil trust` in it. This stops a cloned repo from granting itself shell access
 or redirecting your code to someone else's server.
+
+## Hosted models
+
+Local is the default, but the same agent runs on hosted models when you want
+a stronger one:
+
+```bash
+anvil --provider anthropic                   # Claude; `ant auth login` or ANTHROPIC_API_KEY
+anvil --provider openai -m <model>           # OPENAI_API_KEY
+anvil --provider openrouter -m <model>       # also groq, deepseek
+```
+
+With these, your code and prompts go to that provider. See
+[docs/configuration.md](docs/configuration.md#hosted-providers).
+
+## Running commands in a container
+
+```toml
+[sandbox]
+mode = "docker"
+image = "node:22-bookworm"
+```
+
+With this, `run_command`, `run_tests` and the verify step run in a throwaway
+container that sees only the project. It has no network, `.git` is read-only
+and none of your environment variables are visible. See
+[docs/configuration.md](docs/configuration.md#sandbox).
+
+## More
+
+- **Multi-agent:** with large models (or `agent.multi_agent = "on"`), the
+  agent can hand sub-tasks to specialists (web, backend, game). A read-only
+  reviewer checks larger changes before the turn ends. See
+  [docs/milestones/M4.md](docs/milestones/M4.md).
+- **Skills, MCP servers and plugins** add instructions and tools. See
+  [docs/extending.md](docs/extending.md).
+- **Evals:** `pnpm eval --provider ollama -m qwen2.5-coder:7b` runs 20 tasks
+  against a model and writes a report. See
+  [docs/milestones/M3.md](docs/milestones/M3.md).
 
 ## Development
 

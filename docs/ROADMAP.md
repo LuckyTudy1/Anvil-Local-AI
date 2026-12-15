@@ -18,7 +18,10 @@ end-to-end and a report in `docs/milestones/`.
 Items move here instead of becoming `TODO` comments in shipped code.
 
 - **Pre-release blocker: final project name.** `anvil` collides with Foundry's
-  binary (see D-002).
+  binary (see D-002). Until it is decided: no tag, no npm package.
+- **npm package** (`npx <name>`), once the name is final.
+- **Code signing** of the macOS and Windows executables, so Gatekeeper and
+  SmartScreen do not warn.
 - **Embeddings for semantic search** (D-011). Add only when evals show retrieval
   misses. Use `nomic-embed-text` via Ollama, stored in the SQLite index.
 - **Exact tokenizers** for hosted providers (tiktoken for OpenAI, the token
