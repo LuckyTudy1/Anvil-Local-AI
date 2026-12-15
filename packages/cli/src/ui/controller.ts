@@ -5,6 +5,7 @@ import {
   BRAND,
   errorMessage,
   type AgentEvent,
+  type Message,
   type ApprovalAnswer,
   type ApprovalRequest,
   type ToolCall,
@@ -64,6 +65,7 @@ export const COMMANDS: Array<[string, string]> = [
   ['/undo', 'restore files to before the last turn that changed them'],
   ['/clear', 'start a new conversation (files are not touched)'],
   ['/context', 'show how full the context window is (alias /cost)'],
+  ['/compact', 'summarise older history to free context'],
   ['/model', 'show the model and its profile'],
   ['/verbose', 'toggle full tool output (also Ctrl+O)'],
   ['/exit', 'quit (also Ctrl+D, or Ctrl+C twice)'],
@@ -87,10 +89,15 @@ export class UiController {
   private pendingNotes: string[] = [];
   private turnPromise?: Promise<void>;
 
+  private readonly tracer: Tracer | undefined;
+  private readonly onTurnEnd: (() => void) | undefined;
+
   constructor(
     private readonly session: AgentSession,
-    private readonly tracer?: Tracer,
+    options: { tracer?: Tracer; onTurnEnd?: () => void } = {},
   ) {
+    this.tracer = options.tracer;
+    this.onTurnEnd = options.onTurnEnd;
     this.state = {
       done: [],
       live: [],
@@ -188,6 +195,42 @@ export class UiController {
     this.push({ kind: 'help', lines });
   }
 
+  /** Show a resumed conversation: requests, answers and tool calls, compactly. */
+  replay(history: readonly Message[]): void {
+    const results = new Map<string, Message>();
+    for (const m of history) if (m.role === 'tool') results.set(m.toolCallId, m);
+    for (const m of history) {
+      if (m.role === 'user') {
+        const text = m.content.replace(/^(\[Note: [^\n]*\]\n)+\n?/, '');
+        if (text.startsWith('Guidance from the user while you work: ')) {
+          this.push({ kind: 'user', text: text.slice(39), guidance: true });
+        } else if (!isAgentNudge(text)) {
+          this.push({ kind: 'user', text });
+        }
+      } else if (m.role === 'assistant') {
+        const text = m.content.trim();
+        if (text) this.push({ kind: 'assistant', text, final: true });
+        for (const call of m.toolCalls ?? []) {
+          const result = results.get(call.id);
+          this.push({
+            kind: 'tool',
+            call,
+            output: '',
+            status: result?.role === 'tool' && result.isError ? 'error' : 'ok',
+            ...(result
+              ? {
+                  result: {
+                    content: result.content,
+                    isError: result.role === 'tool' && result.isError === true,
+                  },
+                }
+              : {}),
+          });
+        }
+      }
+    }
+  }
+
   toggleVerbose(): void {
     this.set({ verbose: !this.state.verbose });
     this.notice('info', this.state.verbose ? 'Full tool output on.' : 'Full tool output off.');
@@ -266,6 +309,10 @@ export class UiController {
         if (this.state.running) return busy();
         void this.undo();
         return true;
+      case '/compact':
+        if (this.state.running) return busy();
+        this.turnPromise = this.compactNow();
+        return true;
       case '/init':
         if (this.state.running) return busy();
         this.turnPromise = this.init();
@@ -273,6 +320,28 @@ export class UiController {
       default:
         this.notice('warn', `Unknown command ${name}. Type /help for the list.`);
         return false;
+    }
+  }
+
+  private async compactNow(): Promise<void> {
+    this.abort = new AbortController();
+    this.set({ running: true });
+    this.notice('info', 'Summarising older history…');
+    try {
+      const result = await this.session.agent.compact(this.abort.signal, 0.2);
+      if (!result) this.notice('info', 'Nothing to summarise yet.');
+      else
+        this.apply({
+          type: 'compacted',
+          beforeTokens: result.beforeTokens,
+          afterTokens: result.afterTokens,
+        });
+      this.onTurnEnd?.();
+    } catch (error) {
+      this.notice('warn', `Could not summarise: ${errorMessage(error)}`);
+    } finally {
+      this.abort = undefined;
+      this.set({ running: false });
     }
   }
 
@@ -337,6 +406,11 @@ export class UiController {
       this.notice('error', errorMessage(error));
     } finally {
       this.tracer?.turnEnd(this.session.agent.messages);
+      try {
+        this.onTurnEnd?.();
+      } catch (error) {
+        this.notice('warn', `Could not save the session: ${errorMessage(error)}`);
+      }
       this.finalizeAll();
       this.abort = undefined;
       this.set({ running: false, approval: undefined, question: undefined });
@@ -387,6 +461,13 @@ export class UiController {
         break;
       case 'context':
         this.set({ contextTokens: event.tokens, contextEstimated: event.estimated });
+        break;
+      case 'compacted':
+        this.set({ contextTokens: event.afterTokens, contextEstimated: true });
+        this.notice(
+          'info',
+          `Summarised older history: ${formatTokens(event.beforeTokens)} → ${formatTokens(event.afterTokens)} tokens. Recent messages are kept word for word.`,
+        );
         break;
       case 'turn_end': {
         this.closeStreams();
@@ -481,6 +562,13 @@ export class UiController {
   static describe(entry: Extract<Entry, { kind: 'tool' }>): string {
     return describeCall(entry.call);
   }
+}
+
+/** Messages the agent loop itself added (nudges, corrections), not the user. */
+function isAgentNudge(text: string): boolean {
+  return /^(Your reply was|You described what you will do|Your answer says files|You wrote code in your reply|Your tool call could not be used|Note: you have used)/.test(
+    text,
+  );
 }
 
 function isFinal(entry: Entry): boolean {

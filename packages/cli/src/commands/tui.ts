@@ -1,8 +1,9 @@
 import { relative } from 'node:path';
 import { createElement } from 'react';
 import { render } from 'ink';
-import { BRAND, type LoadedConfig } from '@anvil/core';
+import { BRAND, type LoadedConfig, type SavedSession, type SessionStore } from '@anvil/core';
 import { createAgentSession } from '../session.js';
+import { SessionRecorder } from '../history.js';
 import type { Tracer } from '../trace.js';
 import type { ModelChoice } from '../setup.js';
 import { App } from '../ui/app.js';
@@ -15,7 +16,7 @@ export async function runTui(
   choice: ModelChoice,
   loaded: LoadedConfig,
   cwd: string,
-  tracer?: Tracer,
+  options: { tracer?: Tracer; resumed?: SavedSession; store?: SessionStore } = {},
 ): Promise<void> {
   // The agent needs the controller's approver and the controller needs the
   // agent; late-bound callbacks break the cycle.
@@ -28,7 +29,15 @@ export async function runTui(
     approver: (request) => ref.controller!.approver(request),
     askUser: (question) => ref.controller!.askUser(question),
   });
-  const controller = new UiController(session, tracer);
+  if (options.resumed) SessionRecorder.resume(session.agent, options.resumed);
+  const recorder =
+    options.store && loaded.config.sessions.save
+      ? new SessionRecorder(options.store, session.sandbox.root, choice.model, options.resumed)
+      : undefined;
+  const controller = new UiController(session, {
+    ...(options.tracer ? { tracer: options.tracer } : {}),
+    ...(recorder ? { onTurnEnd: () => recorder.save(session.agent) } : {}),
+  });
   ref.controller = controller;
 
   const p = choice.profile;
@@ -43,8 +52,11 @@ export async function runTui(
     session.checkpoints
       ? 'Changes are checkpointed: /undo reverts the last turn.'
       : 'Checkpoints are off: /undo is unavailable.',
-    'Type a task, or /help.',
+    options.resumed
+      ? `Resumed "${options.resumed.title}" (${options.resumed.messageCount} messages, session ${options.resumed.id}).`
+      : 'Type a task, or /help.',
   ]);
+  if (options.resumed) controller.replay(options.resumed.messages);
 
   const instance = render(
     createElement(App, { controller, showReasoning: loaded.config.ui.show_reasoning }),

@@ -139,6 +139,14 @@ function printEvent(event: AgentEvent, ctx: PrintContext): TurnEndReason | undef
       }
       return undefined;
     }
+    case 'compacted':
+      ctx.endLine();
+      ctx.log(
+        fmt.errDim(
+          `summarised older history: ~${event.beforeTokens} → ~${event.afterTokens} tokens`,
+        ),
+      );
+      return undefined;
     case 'notice':
       ctx.endLine();
       ctx.log(event.level === 'warn' ? fmt.errYellow(event.message) : fmt.errDim(event.message));

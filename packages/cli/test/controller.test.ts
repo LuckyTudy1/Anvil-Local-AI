@@ -10,6 +10,8 @@ import {
   type ModelProfile,
   type ScriptStep,
 } from '@anvil/core';
+import { SessionStore } from '@anvil/core';
+import { SessionRecorder } from '../src/history.js';
 import { createAgentSession } from '../src/session.js';
 import { UiController, type Entry, type UiState } from '../src/ui/controller.js';
 
@@ -191,5 +193,41 @@ describe('UiController', () => {
     expect(session.agent.messages[0]!.content).toContain('# Project instructions');
     expect(session.agent.messages[0]!.content).toContain('- Test: npm test');
     expect(notices(controller.getState()).at(-1)).toMatch(/^Loaded ANVIL\.md/);
+  });
+
+  it('saves each turn and resumes it into a new session with a replayed transcript', async () => {
+    const db = await SessionStore.open(':memory:');
+    const first = await setup([
+      [scriptedCall('list_dir', { path: '.' }, 'l1')],
+      [scriptedText('The project is empty.')],
+    ]);
+    const recorder = new SessionRecorder(db, first.root, 'scripted');
+    const controller = new UiController(first.session, {
+      onTurnEnd: () => recorder.save(first.session.agent),
+    });
+    controller.submit('what is here?');
+    await controller.idle();
+    const saved = db.load(recorder.id)!;
+    expect(saved.title).toBe('what is here?');
+    expect(saved.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'tool', 'assistant']);
+
+    const second = await setup([[scriptedText('Still empty.')]]);
+    SessionRecorder.resume(second.session.agent, saved);
+    const resumed = new UiController(second.session);
+    resumed.replay(saved.messages);
+    expect(resumed.getState().done.map((e) => e.kind)).toEqual(['user', 'tool', 'assistant']);
+    resumed.submit('and now?');
+    await resumed.idle();
+    // The model sees the earlier conversation.
+    const sent = second.provider.requests[0]!.messages;
+    expect(sent.map((m) => m.role)).toEqual([
+      'system',
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+      'user',
+    ]);
+    db.close();
   });
 });

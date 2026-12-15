@@ -7,7 +7,7 @@ import {
   type Approver,
   type Config,
 } from '@anvil/core';
-import { coderSystemPrompt, loadInstructions, selectTools } from '@anvil/agents';
+import { coderSystemPrompt, loadInstructions, renderPrompt, selectTools } from '@anvil/agents';
 import { formatToolCall } from '@anvil/providers';
 import type { ModelChoice } from './setup.js';
 
@@ -54,6 +54,7 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
     approver: options.approver,
     ...(options.askUser ? { askUser: options.askUser } : {}),
     ...(checkpoints ? { checkpoints } : {}),
+    compactPrompt: renderPrompt('compact'),
     // Show argument examples in the syntax the model is asked to write.
     ...(choice.profile.toolMode === 'text' ? { formatExample: formatToolCall } : {}),
   });

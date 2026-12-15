@@ -13,3 +13,5 @@ export * from './agent/context.js';
 export * from './agent/loop-guard.js';
 export * from './agent/tokens.js';
 export * from './testing.js';
+export * from './sessions.js';
+export * from './agent/compact.js';

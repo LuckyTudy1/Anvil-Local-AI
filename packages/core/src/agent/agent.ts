@@ -13,6 +13,7 @@ import {
   type ToolResult,
 } from '../tool.js';
 import { truncateMiddle } from '../util/text.js';
+import { compactHistory, planCompaction, type CompactionResult } from './compact.js';
 import { contextBudget, fitToContext } from './context.js';
 import { LoopGuard, type GuardVerdict } from './loop-guard.js';
 import { TokenCounter } from './tokens.js';
@@ -43,6 +44,8 @@ export type AgentEvent =
   | { type: 'usage'; usage: Usage }
   /** Prompt size after each model call; estimated when the server reports no usage. */
   | { type: 'context'; tokens: number; window: number; estimated: boolean }
+  /** Older history was replaced by a summary. */
+  | { type: 'compacted'; beforeTokens: number; afterTokens: number }
   | { type: 'turn_end'; reason: TurnEndReason; message?: string };
 
 export interface AgentOptions {
@@ -57,6 +60,8 @@ export interface AgentOptions {
   approver: Approver;
   askUser?: (question: string) => Promise<string>;
   checkpoints?: CheckpointStore;
+  /** System prompt for summarising old history; compaction is off without it. */
+  compactPrompt?: string;
   /** How to show a tool call example to the model (text protocol or JSON). */
   formatExample?: (call: { name: string; arguments: Record<string, unknown> }) => string;
 }
@@ -139,9 +144,46 @@ export class Agent {
     this.guidance.push(text);
   }
 
+  /**
+   * Summarise older history to free context (automatic when the window
+   * fills, or /compact). Returns undefined when there is too little to
+   * summarise.
+   */
+  async compact(signal: AbortSignal, keepFraction = 0.35): Promise<CompactionResult | undefined> {
+    const prompt = this.options.compactPrompt;
+    if (!prompt) return undefined;
+    const budget = contextBudget(this.options.profile);
+    const plan = planCompaction(this.messages, this.counter, budget.inputTokens, keepFraction);
+    if (!plan) return undefined;
+    const result = await compactHistory({
+      messages: this.messages,
+      plan,
+      provider: this.options.provider,
+      model: this.options.model,
+      profile: this.options.profile,
+      prompt,
+      counter: this.counter,
+      signal,
+    });
+    this.messages.splice(0, this.messages.length, ...result.messages);
+    return result;
+  }
+
   /** Replace the system prompt, e.g. after the project instructions changed. */
   setSystemPrompt(text: string): void {
     this.messages[0] = { role: 'system', content: text };
+  }
+
+  /**
+   * Continue a saved conversation: replaces the history after the system
+   * prompt. Files the model read before are not trusted to be unchanged, so
+   * it has to read them again before editing.
+   */
+  restore(history: readonly Message[], checkpoints: readonly TurnCheckpoint[] = []): void {
+    this.messages.splice(1, this.messages.length, ...history.filter((m) => m.role !== 'system'));
+    this.turnCheckpoints.splice(0, this.turnCheckpoints.length, ...checkpoints);
+    this.turn = this.messages.filter((m) => m.role === 'user').length;
+    this.session.filesRead.clear();
   }
 
   /** Forget the conversation (keeps the system prompt). */
@@ -187,7 +229,36 @@ export class Agent {
 
       yield { type: 'step_start', step };
       const budget = contextBudget(this.options.profile);
-      const fitted = fitToContext(this.messages, this.specs, budget, this.counter);
+      let fitted = fitToContext(this.messages, this.specs, budget, this.counter);
+      if (fitted.estimatedTokens > budget.inputTokens * 0.9 && this.options.compactPrompt) {
+        // Hiding old results was not enough: summarise the older history.
+        yield {
+          type: 'notice',
+          level: 'info',
+          message: 'Context is full; summarising older history…',
+        };
+        try {
+          const result = await this.compact(signal);
+          if (result) {
+            yield {
+              type: 'compacted',
+              beforeTokens: result.beforeTokens,
+              afterTokens: result.afterTokens,
+            };
+            fitted = fitToContext(this.messages, this.specs, budget, this.counter);
+          }
+        } catch (error) {
+          if (signal.aborted) {
+            yield { type: 'turn_end', reason: 'aborted' };
+            return;
+          }
+          yield {
+            type: 'notice',
+            level: 'warn',
+            message: `Could not summarise: ${errorMessage(error)}`,
+          };
+        }
+      }
       if (fitted.stubbed > 0) {
         yield {
           type: 'notice',
