@@ -151,10 +151,23 @@ function ambiguous(windows: Array<[number, number]>): MatchOutcome {
 
 const LINE_NUMBER_PREFIX = /^\s*\d+(?:\t|: |\| |→ ?|\s{2,})/;
 
+/**
+ * Remove a read_file gutter ("12\tcode") that the model copied into a block.
+ * Models often drop the gutter of the first line only, because they start
+ * copying right after it, so that line may lack one if the others carry
+ * consecutive line numbers (which ordinary code lines would not).
+ */
 function stripLineNumbers(text: string): string | undefined {
   const lines = text.split('\n');
   const nonBlank = lines.filter((l) => l.trim() !== '');
-  if (nonBlank.length === 0 || !nonBlank.every((l) => LINE_NUMBER_PREFIX.test(l))) return undefined;
+  if (nonBlank.length === 0) return undefined;
+  if (!nonBlank.every((l) => LINE_NUMBER_PREFIX.test(l))) {
+    const rest = nonBlank.slice(1);
+    if (rest.length < 2 || LINE_NUMBER_PREFIX.test(nonBlank[0]!)) return undefined;
+    if (!rest.every((l) => LINE_NUMBER_PREFIX.test(l))) return undefined;
+    const numbers = rest.map((l) => Number(/\d+/.exec(l)![0]));
+    if (!numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1)) return undefined;
+  }
   return lines.map((l) => l.replace(LINE_NUMBER_PREFIX, '')).join('\n');
 }
 
@@ -335,7 +348,9 @@ export function findMatch(content: string, search: string, replace: string): Mat
     message: [
       `The search text was not found. The closest match is ${lineRangeText(closest.from, closest.to)} (${Math.round(closest.score * 100)}% similar):`,
       closest.text,
-      'Copy the exact current text into <search>, including indentation, and try again.',
+      search.split('\n').some((l) => /^\s*\d+\t/.test(l))
+        ? 'Your search text includes line numbers from read_file output. Leave the numbers out: copy only the code after them.'
+        : 'Copy the exact current text into <search>, including indentation, and try again.',
     ].join('\n'),
   };
 }

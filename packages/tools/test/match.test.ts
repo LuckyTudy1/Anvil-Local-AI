@@ -78,6 +78,21 @@ describe('findMatch', () => {
     expect(apply(file, search, replace)).toContain('function b() {\n  return 9;');
   });
 
+  it('strips the gutter when only the first line lacks one (seen with qwen2.5-coder-7b)', () => {
+    const stats =
+      'export function mean(v) {\n  return 0;\n}\n\n/** Median. */\nexport function median(v) {\n  return 1;\n}\n';
+    const search = '/** Median. */\n6\texport function median(v) {\n7\t  return 1;\n8\t}';
+    const replace = '/** Median. */\n6\texport function median(v) {\n7\t  return 2;\n8\t}';
+    expect(strategy(stats, search)).toBe('line-number-prefixes');
+    expect(apply(stats, search, replace)).toContain('export function median(v) {\n  return 2;\n}');
+  });
+
+  it('does not mistake numbered code for a gutter', () => {
+    const data = 'rows:\n1  apple\n5  pear\n9  plum\n';
+    // Not consecutive, so not a gutter: matched literally.
+    expect(strategy(data, 'rows:\n1  apple\n5  pear')).toBe('exact');
+  });
+
   it('handles tabs in the file and spaces in the search', () => {
     const tabbed = 'func main() {\n\tfmt.Println("hi")\n}\n';
     expect(apply(tabbed, '    fmt.Println("hi")', '    fmt.Println("bye")')).toBe(
