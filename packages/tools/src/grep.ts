@@ -154,24 +154,43 @@ export const grepTool = defineTool({
       preview: { title: `Search for ${input.pattern}` },
       writes: false,
       async run() {
-        const { regex, literal } = compile(input.pattern, input.case_sensitive);
-        let hits: Hit[] | undefined;
-        if (await hasRipgrep()) {
-          hits = await grepWithRipgrep(
-            ctx.root,
-            abs,
-            input.pattern,
-            literal,
-            input.case_sensitive,
-            input.glob,
-            ctx.signal,
+        const search = async (pattern: string, literal: boolean): Promise<Hit[]> => {
+          const regex = literal
+            ? compile(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), input.case_sensitive).regex
+            : compile(pattern, input.case_sensitive).regex;
+          let found: Hit[] | undefined;
+          if (await hasRipgrep()) {
+            found = await grepWithRipgrep(
+              ctx.root,
+              abs,
+              pattern,
+              literal,
+              input.case_sensitive,
+              input.glob,
+              ctx.signal,
+            );
+          }
+          found ??= await grepWithJs(ctx.root, abs, regex, input.glob, ctx.signal);
+          return found.sort((a, b) =>
+            a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1,
           );
+        };
+        let { literal } = compile(input.pattern, input.case_sensitive);
+        let hits = await search(input.pattern, literal);
+        // Models pass code such as "median(values) {" meaning it literally; as a
+        // regex it matches nothing. Retry as plain text before giving up.
+        let retried = false;
+        if (hits.length === 0 && !literal && /[.*+?^${}()|[\]\\]/.test(input.pattern)) {
+          hits = await search(input.pattern, true);
+          literal = true;
+          retried = hits.length > 0;
         }
-        hits ??= await grepWithJs(ctx.root, abs, regex, input.glob, ctx.signal);
-        hits.sort((a, b) => (a.file === b.file ? a.line - b.line : a.file < b.file ? -1 : 1));
         if (hits.length === 0) {
+          const multiline = /\n|\\n/.test(input.pattern)
+            ? ' grep matches one line at a time: search for a single line.'
+            : '';
           return {
-            content: `No matches for ${input.pattern}.${literal ? ' (searched as plain text)' : ''}`,
+            content: `No matches for ${input.pattern}.${literal ? ' (Also searched as plain text.)' : ''}${multiline}`,
             summary: 'no matches',
           };
         }
@@ -184,7 +203,8 @@ export const grepTool = defineTool({
           )
           .join('\n');
         const notes: string[] = [];
-        if (literal)
+        if (retried) notes.push('No regex matches, so these are plain-text matches.');
+        else if (literal)
           notes.push('The pattern is not a valid regex, so it was searched as plain text.');
         if (hits.length > shown.length)
           notes.push(

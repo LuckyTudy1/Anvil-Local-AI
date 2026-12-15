@@ -162,8 +162,10 @@ function stripLineNumbers(text: string): string | undefined {
   const nonBlank = lines.filter((l) => l.trim() !== '');
   if (nonBlank.length === 0) return undefined;
   if (!nonBlank.every((l) => LINE_NUMBER_PREFIX.test(l))) {
+    // Only tried after the literal text failed to match, so one numbered
+    // line after the first is enough evidence.
     const rest = nonBlank.slice(1);
-    if (rest.length < 2 || LINE_NUMBER_PREFIX.test(nonBlank[0]!)) return undefined;
+    if (rest.length < 1 || LINE_NUMBER_PREFIX.test(nonBlank[0]!)) return undefined;
     if (!rest.every((l) => LINE_NUMBER_PREFIX.test(l))) return undefined;
     const numbers = rest.map((l) => Number(/\d+/.exec(l)![0]));
     if (!numbers.every((n, i) => i === 0 || n === numbers[i - 1]! + 1)) return undefined;
@@ -181,8 +183,17 @@ function stripReplacementGutter(text: string): string {
   const lines = text.split('\n');
   const nonBlank = lines.filter((l) => l.trim() !== '');
   const numbered = nonBlank.filter((l) => LINE_NUMBER_PREFIX.test(l)).length;
-  if (numbered === 0 || numbered * 2 < nonBlank.length) return text;
-  return lines.map((l) => l.replace(LINE_NUMBER_PREFIX, '')).join('\n');
+  // read_file's own gutter is "NN<tab>": strip that wherever it appears, and
+  // the looser forms only when most lines carry one.
+  const prefix = numbered * 2 >= nonBlank.length ? LINE_NUMBER_PREFIX : READ_FILE_GUTTER;
+  return lines.map((l) => l.replace(prefix, '')).join('\n');
+}
+
+const READ_FILE_GUTTER = /^\s*\d+\t/;
+
+/** Models sometimes write "\n" as two characters instead of a line break. */
+function unescapeNewlines(text: string): string {
+  return text.replace(/\\r\\n|\\n/g, '\n').replace(/\\t/g, '\t');
 }
 
 function locate(
@@ -328,6 +339,20 @@ export function closestRegion(
  * for the model: what went wrong and what to do next.
  */
 export function findMatch(content: string, search: string, replace: string): MatchOutcome {
+  const outcome = findMatchOnce(content, search, replace);
+  if (outcome.ok || !/\\n/.test(search)) return outcome;
+  // Escaped line breaks ("\n" as two characters) in a block that has none,
+  // or few, real ones. Real escapes in the file match literally above.
+  const unescaped = unescapeNewlines(search);
+  const retry = findMatchOnce(
+    content,
+    unescaped,
+    replace.includes('\n') ? replace : unescapeNewlines(replace),
+  );
+  return retry.ok ? retry : outcome;
+}
+
+function findMatchOnce(content: string, search: string, replace: string): MatchOutcome {
   if (search.trim() === '') {
     return {
       ok: false,

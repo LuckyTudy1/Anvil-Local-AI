@@ -120,6 +120,16 @@ describe('grep', () => {
     const result = await call(grepTool, { pattern: 'login(' }, ctx);
     expect(result.content).toContain('src/a.ts:1:');
   });
+
+  it('retries code-like patterns as plain text when the regex finds nothing (seen with qwen2.5-coder-7b)', async () => {
+    const { ctx } = await project(files);
+    const result = await call(grepTool, { pattern: 'function login() {' }, ctx);
+    expect(result.content).toBe(
+      'src/a.ts:1: export function login() {}\n[No regex matches, so these are plain-text matches.]',
+    );
+    const multi = await call(grepTool, { pattern: 'login() {}\\nconst' }, ctx);
+    expect(multi.content).toMatch(/No matches .*one line at a time/);
+  });
 });
 
 describe('edit_file', () => {

@@ -109,6 +109,19 @@ describe('findMatch', () => {
     );
   });
 
+  it('reads escaped line breaks and a one-line gutter (seen with qwen2.5-coder-7b)', () => {
+    const stats = '/** Median. */\nexport function median(v) {\n  return 1;\n}\n';
+    const search = '/** Median. */\\n2\texport function median(v) {';
+    const replace =
+      '/** Median. */\n2\texport function median(v) {\n\n/** Mode. */\nexport function mode(v) {}';
+    expect(apply(stats, search, replace)).toBe(
+      '/** Median. */\nexport function median(v) {\n\n/** Mode. */\nexport function mode(v) {}\n  return 1;\n}\n',
+    );
+    // A file that really contains backslash-n is matched literally.
+    const escaped = "const s = 'a\\nb';\n";
+    expect(apply(escaped, "'a\\nb'", "'c'")).toBe("const s = 'c';\n");
+  });
+
   it('does not mistake numbered code for a gutter', () => {
     const data = 'rows:\n1  apple\n5  pear\n9  plum\n';
     // Not consecutive, so not a gutter: matched literally.
