@@ -7,6 +7,9 @@ export interface RunInfo {
   toolMode: string;
   startedAt: string;
   repeat: number;
+  /** "single" or "multi" (agent.multi_agent as resolved), and agent.reviewer. */
+  agents?: string;
+  reviewer?: string;
   /** Per-task limit when it overrides the tasks' own. */
   timeoutMinutes?: number;
   /** Anything else worth recording, e.g. "single-agent". */
@@ -23,6 +26,7 @@ export function markdownReport(info: RunInfo, results: TaskResult[]): string {
     `# Eval report: ${info.model}`,
     '',
     `- Provider: ${info.provider}; tier ${info.tier}; tool calls: ${info.toolMode}`,
+    ...(info.agents ? [`- Agents: ${info.agents}; reviewer: ${info.reviewer ?? 'auto'}`] : []),
     `- Started: ${info.startedAt}; runs per task: ${info.repeat}${info.timeoutMinutes !== undefined ? `; limit ${info.timeoutMinutes} min per task` : ''}${info.notes ? `; ${info.notes}` : ''}`,
     `- **Passed: ${passed}/${results.length} (${pct(passed, results.length)})**`,
     `- Total time: ${minutes(results.reduce((s, r) => s + r.durationMs, 0))}; ` +

@@ -4,19 +4,33 @@ import {
   checkpointDirFor,
   PermissionPolicy,
   Sandbox,
+  type AgentOptions,
+  type AnyTool,
   type Approver,
   type Config,
+  type ReviewHook,
 } from '@anvil/core';
 import {
   coderSystemPrompt,
+  delegateTool,
+  diffText,
   loadInstructions,
+  orchestratorSystemPrompt,
+  orchestratorTools,
+  parseReview,
   renderPrompt,
   repoMapBudget,
+  reviewerSystemPrompt,
+  reviewerTools,
+  reviewTask,
+  runSubAgent,
   selectTools,
+  specialistSystemPrompt,
+  type DelegateRunner,
 } from '@anvil/agents';
 import { buildRepoMap, checkSyntax, indexTools, RepoIndex } from '@anvil/index';
 import { formatToolCall } from '@anvil/providers';
-import { builtinTools } from '@anvil/tools';
+import { builtinTools, truncateMiddle } from '@anvil/tools';
 import type { ModelChoice } from './setup.js';
 
 export interface SessionOptions {
@@ -48,6 +62,8 @@ export interface AgentSession {
   instructionSources: string[];
   /** The repo map in the system prompt, if any. */
   repoMap?: RepoMapInfo;
+  /** Whether the agent leads specialists through the delegate tool (agent.multi_agent). */
+  multiAgent: boolean;
   /** Re-read the instruction files into the system prompt (after /init). */
   reloadInstructions(): Promise<string[]>;
   /** Re-index the project and rebuild the repo map in the system prompt. */
@@ -69,34 +85,93 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
   let instructions = await loadInstructions(sandbox.root, options.home);
   let repoMap = await mapFor(index, choice, config);
 
-  const systemPrompt = () =>
-    coderSystemPrompt(
-      { cwd: sandbox.root },
-      { instructions: instructions.text, ...(repoMap ? { repoMap: repoMap.text } : {}) },
-    );
-  const agent = new Agent({
-    provider: choice.provider,
-    model: choice.model,
-    profile: choice.profile,
-    tools: selectTools(choice.profile.tier, [...builtinTools(), ...indexTools(index)]),
-    systemPrompt: systemPrompt(),
-    sandbox,
-    config,
-    policy,
-    approver: options.approver,
-    ...(options.askUser ? { askUser: options.askUser } : {}),
-    ...(checkpoints ? { checkpoints } : {}),
-    compactPrompt: renderPrompt('compact'),
-    checkSyntax,
-    // Show argument examples in the syntax the model is asked to write.
-    ...(choice.profile.toolMode === 'text' ? { formatExample: formatToolCall } : {}),
+  const env = { cwd: sandbox.root };
+  const context = () => ({
+    instructions: instructions.text,
+    ...(repoMap ? { repoMap: repoMap.text } : {}),
   });
+  const tools = selectTools(choice.profile.tier, [...builtinTools(), ...indexTools(index)]);
+  const multiAgent =
+    config.agent.multi_agent === 'on' ||
+    (config.agent.multi_agent === 'auto' && choice.profile.tier === 'large');
+
+  // Every agent of the session shares the model, sandbox, permissions and approvals.
+  const makeAgent = (
+    systemPrompt: string,
+    agentTools: AnyTool[],
+    extra: Partial<AgentOptions> = {},
+  ): Agent =>
+    new Agent({
+      provider: choice.provider,
+      model: choice.model,
+      profile: choice.profile,
+      tools: agentTools,
+      systemPrompt,
+      sandbox,
+      config,
+      policy,
+      approver: options.approver,
+      ...(options.askUser ? { askUser: options.askUser } : {}),
+      compactPrompt: renderPrompt('compact'),
+      checkSyntax,
+      // Show argument examples in the syntax the model is asked to write.
+      ...(choice.profile.toolMode === 'text' ? { formatExample: formatToolCall } : {}),
+      ...extra,
+    });
+  // Sub-agents get their own step limit; their changes are covered by the
+  // lead's checkpoint, taken before the delegate call runs.
+  const subConfig: Config = {
+    ...config,
+    agent: { ...config.agent, max_steps: config.agent.sub_agent_max_steps },
+  };
+
+  const delegate: DelegateRunner = (specialist, task, runOptions) =>
+    runSubAgent(
+      makeAgent(specialistSystemPrompt(specialist, env, context()), tools, { config: subConfig }),
+      task,
+      runOptions,
+    );
+
+  const review: ReviewHook = async (request, { signal, onOutput }) => {
+    let diff = '';
+    if (checkpoints && request.checkpoint) {
+      try {
+        diff = await checkpoints.diffSince(request.checkpoint.id);
+      } catch {
+        // Fall back to the per-edit diffs below.
+      }
+    }
+    if (diff.trim() === '') diff = diffText(request.diffs);
+    // Leave most of the reviewer's context for reading files.
+    const budgetChars = Math.floor(choice.profile.contextWindow * 3.5 * 0.35);
+    const reviewer = makeAgent(reviewerSystemPrompt(env, instructions.text), reviewerTools(tools), {
+      config: subConfig,
+    });
+    const result = await runSubAgent(
+      reviewer,
+      reviewTask(request.request, truncateMiddle(diff, budgetChars)),
+      { signal, ...(onOutput ? { onOutput } : {}) },
+    );
+    return parseReview(result.answer, result.ended);
+  };
+
+  const systemPrompt = () =>
+    multiAgent ? orchestratorSystemPrompt(env, context()) : coderSystemPrompt(env, context());
+  const agent = makeAgent(
+    systemPrompt(),
+    multiAgent ? [...orchestratorTools(tools), delegateTool(delegate)] : tools,
+    {
+      ...(checkpoints ? { checkpoints } : {}),
+      ...(config.agent.reviewer !== 'never' ? { review } : {}),
+    },
+  );
   const session: AgentSession = {
     agent,
     policy,
     sandbox,
     choice,
     index,
+    multiAgent,
     instructionSources: instructions.sources,
     ...(repoMap ? { repoMap } : {}),
     async reloadInstructions() {

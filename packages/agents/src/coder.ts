@@ -10,7 +10,7 @@ export interface PromptEnvironment {
   date?: string;
 }
 
-function describeOs(): string {
+export function describeOs(): string {
   const names: Record<string, string> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' };
   return `${names[platform()] ?? platform()} ${release()}`;
 }
@@ -44,12 +44,18 @@ export interface PromptContext {
  * on /clear, /init or /map) so local servers can reuse their prompt cache.
  */
 export function coderSystemPrompt(env: PromptEnvironment, context: PromptContext = {}): string {
-  let text = renderPrompt('agent', {
+  const text = renderPrompt('agent', {
     os: env.os ?? describeOs(),
     shell: env.shell ?? describeShell(),
     cwd: env.cwd,
     date: env.date ?? new Date().toISOString().slice(0, 10),
   });
+  return withProjectContext(text, context);
+}
+
+/** Append project instructions and the repo map to a base prompt, clearly labelled. */
+export function withProjectContext(base: string, context: PromptContext): string {
+  let text = base;
   const instructions = context.instructions?.trim();
   if (instructions) {
     text += `\n# Project instructions\nThe project's maintainers wrote these for you:\n\n${instructions}\n`;

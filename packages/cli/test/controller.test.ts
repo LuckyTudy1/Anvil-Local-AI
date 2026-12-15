@@ -25,14 +25,18 @@ const profile: ModelProfile = {
   reasoning: 'none',
 };
 
-async function setup(script: ScriptStep[], checkpoints = true) {
+async function setup(
+  script: ScriptStep[],
+  checkpoints = true,
+  config: Record<string, unknown> = {},
+) {
   const root = await mkdtemp(join(tmpdir(), 'anvil-ui-'));
   const home = await mkdtemp(join(tmpdir(), 'anvil-home-'));
   const provider = new ScriptedProvider(script);
   const ref: { c?: UiController } = {};
   const session = await createAgentSession({
     choice: { providerId: 'scripted', provider, model: 'scripted', profile },
-    config: ConfigSchema.parse({ checkpoints: { enabled: checkpoints } }),
+    config: ConfigSchema.parse({ ...config, checkpoints: { enabled: checkpoints } }),
     cwd: root,
     home,
     approver: (r) => ref.c!.approver(r),
@@ -288,5 +292,75 @@ describe('UiController', () => {
       'user',
     ]);
     db.close();
+  });
+
+  describe('multi-agent', () => {
+    it('delegates a sub-task to a specialist that shares the project and approvals', async () => {
+      const { controller, provider, root, session } = await setup(
+        [
+          [scriptedCall('delegate', { agent: 'server', task: 'Create hello.txt containing hi.' })],
+          [scriptedCall('write_file', { path: 'hello.txt', content: 'hi\n' })],
+          [scriptedText('Created hello.txt.')],
+          [scriptedText('The backend specialist created hello.txt.')],
+        ],
+        true,
+        { agent: { multi_agent: 'on' }, permissions: { tools: { write_file: 'allow' } } },
+      );
+      expect(session.multiAgent).toBe(true);
+      expect(session.agent.toolNames).toContain('delegate');
+      expect(session.agent.toolNames).not.toContain('edit_file');
+      controller.submit('add a hello file');
+      await controller.idle();
+      expect(await readFile(join(root, 'hello.txt'), 'utf8')).toBe('hi\n');
+      const delegated = controller
+        .getState()
+        .done.find((e) => e.kind === 'tool' && e.call.name === 'delegate');
+      expect(delegated).toMatchObject({
+        status: 'ok',
+        output: '✓ write_file hello.txt\n',
+        result: { diffs: [{ path: 'hello.txt' }] },
+      });
+      // The specialist got its own prompt and only the task, not the conversation.
+      const sub = provider.requests[1]!.messages;
+      expect(sub[0]!.content).toContain('Your speciality: back end');
+      expect(sub.slice(1)).toEqual([{ role: 'user', content: 'Create hello.txt containing hi.' }]);
+      // The lead read the specialist's report.
+      const lead = provider.requests[3]!.messages;
+      expect(lead.at(-1)!.content).toMatch(
+        /^The backend specialist finished after 1 tool calls\.\nFiles changed: hello\.txt \(new\)\./,
+      );
+    });
+
+    it('reviews a finished change when agent.reviewer is "always"', async () => {
+      const { controller, provider } = await setup(
+        [
+          [scriptedCall('write_file', { path: 'a.txt', content: 'one\n' })],
+          [scriptedText('Wrote a.txt.')],
+          [
+            scriptedText(
+              '- a.txt:1: says one, the user asked for two. Fix: write two.\nVERDICT: CHANGES',
+            ),
+          ],
+          [scriptedText('The reviewer is wrong: the user asked for one.')],
+        ],
+        true,
+        { agent: { reviewer: 'always' }, permissions: { tools: { write_file: 'allow' } } },
+      );
+      controller.submit('write one to a.txt');
+      await controller.idle();
+      const review = provider.requests[2]!.messages;
+      expect(review[0]!.content).toMatch(/^You are a code reviewer/);
+      expect(review[1]!.content).toContain('<request>\nwrite one to a.txt\n</request>');
+      expect(review[1]!.content).toMatch(/\+\+\+ b\/a\.txt[\s\S]*\+one/);
+      const back = provider.requests[3]!.messages;
+      expect(back.at(-2)).toMatchObject({
+        role: 'tool',
+        name: 'review_changes',
+        isError: true,
+        content:
+          'The reviewer found problems:\n- a.txt:1: says one, the user asked for two. Fix: write two.',
+      });
+      expect(controller.getState().running).toBe(false);
+    });
   });
 });

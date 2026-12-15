@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // pnpm eval [--provider id] [--model name] [--tasks a,b] [--repeat n] [--timeout minutes]
+//           [--agents single|multi] [--reviewer auto|always|never]
 //           [--out dir] [--keep] [--notes text]
 //
 // Runs the task suite against a local model and writes results.json and
@@ -22,6 +23,8 @@ const { values } = parseArgs({
     tasks: { type: 'string' },
     repeat: { type: 'string', default: '1' },
     timeout: { type: 'string' },
+    agents: { type: 'string' },
+    reviewer: { type: 'string' },
     out: { type: 'string' },
     keep: { type: 'boolean', default: false },
     notes: { type: 'string' },
@@ -36,9 +39,25 @@ const loaded = await loadConfig({
   },
 });
 const choice = await resolveModelChoice(loaded, { info: (line) => console.error(line) });
+const AGENTS = { single: 'off', multi: 'on' } as const;
+if (values.agents !== undefined && !(values.agents in AGENTS)) {
+  console.error('--agents must be single or multi.');
+  process.exit(2);
+}
+if (values.reviewer !== undefined && !['auto', 'always', 'never'].includes(values.reviewer)) {
+  console.error('--reviewer must be auto, always or never.');
+  process.exit(2);
+}
 // Evals must not touch the user's sessions or checkpoints.
 const config = ConfigSchema.parse({
   ...loaded.config,
+  agent: {
+    ...loaded.config.agent,
+    ...(values.agents !== undefined
+      ? { multi_agent: AGENTS[values.agents as keyof typeof AGENTS] }
+      : {}),
+    ...(values.reviewer !== undefined ? { reviewer: values.reviewer } : {}),
+  },
   checkpoints: { enabled: false },
   sessions: { save: false },
 });
@@ -69,6 +88,13 @@ const info = {
   provider: choice.providerId,
   tier: choice.profile.tier,
   toolMode: choice.profile.toolMode,
+  // The effective mode, as createAgentSession resolves "auto".
+  agents:
+    config.agent.multi_agent === 'on' ||
+    (config.agent.multi_agent === 'auto' && choice.profile.tier === 'large')
+      ? 'multi'
+      : 'single',
+  reviewer: config.agent.reviewer,
   startedAt,
   repeat,
   ...(timeoutMinutes !== undefined ? { timeoutMinutes } : {}),

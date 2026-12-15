@@ -316,7 +316,10 @@ export class UiController {
         this.notice(
           'info',
           `${this.session.choice.model} via ${this.session.choice.providerId}: context ${p.contextWindow}, ` +
-            `max output ${p.maxOutputTokens}, temperature ${p.temperature}, tools ${p.toolMode}, tier ${p.tier}`,
+            `max output ${p.maxOutputTokens}, temperature ${p.temperature}, tools ${p.toolMode}, tier ${p.tier}. ` +
+            (this.session.multiAgent
+              ? 'Multi-agent: the agent delegates to web, backend and game specialists.'
+              : 'Single agent (agent.multi_agent turns on specialists).'),
         );
         return true;
       }

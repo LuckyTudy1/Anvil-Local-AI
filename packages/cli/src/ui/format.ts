@@ -46,6 +46,10 @@ export function describeCall(call: Pick<ToolCall, 'name' | 'arguments'>): string
       return 'Run the tests';
     case 'update_todos':
       return 'Update the task list';
+    case 'delegate':
+      return `Delegate to ${str(a['agent']) ?? 'general'}: ${oneLine(str(a['task']) ?? '?', 90)}`;
+    case 'review_changes':
+      return 'Review the change';
     case 'find_symbol':
       return `Find symbol ${str(a['name']) ?? '?'}`;
     case 'file_outline':
