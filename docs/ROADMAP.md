@@ -3,15 +3,15 @@
 Milestones come from the original brief. Each one ends with something that runs
 end-to-end and a report in `docs/milestones/`.
 
-| Milestone               | Scope                                                                     | Status                 |
-| ----------------------- | ------------------------------------------------------------------------- | ---------------------- |
-| M0 Foundations          | monorepo, config, providers, streaming chat CLI, CI                       | see `docs/milestones/` |
-| M1 Single agent         | loop, file/edit/shell tools, permissions, checkpoints, TUI, text protocol |                        |
-| M2 Context              | tree-sitter index, repo map, symbol tools, compaction, sessions           |                        |
-| M3 Verification + evals | test runner, verify loop, loop guard, plan mode, headless, 20 evals       |                        |
-| M4 Multi-agent          | orchestrator, specialists, reviewer, delegate                             |                        |
-| M5 Extensibility        | skills, MCP client, plugin API, hosted providers                          |                        |
-| M6 Release              | Docker sandbox, single binaries, setup wizard, docs site                  |                        |
+| Milestone               | Scope                                                                     | Status        |
+| ----------------------- | ------------------------------------------------------------------------- | ------------- |
+| M0 Foundations          | monorepo, config, providers, streaming chat CLI, CI                       | done: `M0.md` |
+| M1 Single agent         | loop, file/edit/shell tools, permissions, checkpoints, TUI, text protocol | done: `M1.md` |
+| M2 Context              | tree-sitter index, repo map, symbol tools, compaction, sessions           | done: `M2.md` |
+| M3 Verification + evals | test runner, verify loop, loop guard, plan mode, headless, 20 evals       |               |
+| M4 Multi-agent          | orchestrator, specialists, reviewer, delegate                             |               |
+| M5 Extensibility        | skills, MCP client, plugin API, hosted providers                          | done: `M5.md` |
+| M6 Release              | Docker sandbox, single binaries, setup wizard, docs site                  |               |
 
 ## Deferred / open issues
 
@@ -23,6 +23,10 @@ Items move here instead of becoming `TODO` comments in shipped code.
   misses. Use `nomic-embed-text` via Ollama, stored in the SQLite index.
 - **Exact tokenizers** for hosted providers (tiktoken for OpenAI, the token
   counting endpoint for Anthropic) to replace the estimate where it is cheap.
+- **MCP resources, prompts and OAuth** (D-024), when a server people use
+  needs them.
+- **Plugin hooks** into the agent loop (D-025), when an eval shows a need.
+- **`reasoning_effort` for OpenAI reasoning models**, gated by profile.
 - **Windows shell classifier:** the classifier understands POSIX shell syntax.
   PowerShell and `cmd.exe` syntax currently fall through to "ask", which is
   safe but noisy.
