@@ -33,6 +33,8 @@ export function describeShell(): string {
 export interface PromptContext {
   /** Project instructions (ANVIL.md and friends). */
   instructions?: string;
+  /** The list of skills (see skills.ts). */
+  skills?: string;
   /** Ranked map of the project's code (see @anvil/index). */
   repoMap?: string;
 }
@@ -60,6 +62,8 @@ export function withProjectContext(base: string, context: PromptContext): string
   if (instructions) {
     text += `\n# Project instructions\nThe project's maintainers wrote these for you:\n\n${instructions}\n`;
   }
+  const skills = context.skills?.trim();
+  if (skills) text += `\n# Skills\n${skills}\n`;
   const map = context.repoMap?.trim();
   if (map) {
     text += `\n# Repository map\nThe project's most used files and definitions, with line numbers. It shows only signatures: read a file before you edit it.\n\n${map}\n`;

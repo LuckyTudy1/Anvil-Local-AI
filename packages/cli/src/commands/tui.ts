@@ -50,6 +50,11 @@ export async function runTui(
       : [
           `No ${BRAND.instructionsFile} yet: /init writes one so future sessions start with context.`,
         ]),
+    ...(session.skills.length > 0
+      ? [`Skills: ${session.skills.map((skill) => skill.name).join(', ')}`]
+      : []),
+    ...(session.multiAgent ? ['Multi-agent: the agent delegates to specialists.'] : []),
+    ...session.warnings,
     session.checkpoints
       ? 'Changes are checkpointed: /undo reverts the last turn.'
       : 'Checkpoints are off: /undo is unavailable.',

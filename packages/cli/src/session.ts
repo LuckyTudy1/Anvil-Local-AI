@@ -15,6 +15,7 @@ import {
   delegateTool,
   diffText,
   loadInstructions,
+  loadSkills,
   orchestratorSystemPrompt,
   orchestratorTools,
   parseReview,
@@ -25,8 +26,11 @@ import {
   reviewTask,
   runSubAgent,
   selectTools,
+  skillsSection,
+  skillTool,
   specialistSystemPrompt,
   type DelegateRunner,
+  type Skill,
 } from '@anvil/agents';
 import { buildRepoMap, checkSyntax, indexTools, RepoIndex } from '@anvil/index';
 import { formatToolCall } from '@anvil/providers';
@@ -64,6 +68,10 @@ export interface AgentSession {
   repoMap?: RepoMapInfo;
   /** Whether the agent leads specialists through the delegate tool (agent.multi_agent). */
   multiAgent: boolean;
+  /** Skills listed in the system prompt (.anvil/skills, ~/.anvil/skills). */
+  skills: Skill[];
+  /** Problems found while loading skills, for the user. */
+  warnings: string[];
   /** Re-read the instruction files into the system prompt (after /init). */
   reloadInstructions(): Promise<string[]>;
   /** Re-index the project and rebuild the repo map in the system prompt. */
@@ -84,13 +92,19 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
   const index = new RepoIndex(sandbox.root);
   let instructions = await loadInstructions(sandbox.root, options.home);
   let repoMap = await mapFor(index, choice, config);
+  const { skills, warnings } = await loadSkills(sandbox.root, options.home);
+  const skillList = skillsSection(skills);
 
   const env = { cwd: sandbox.root };
   const context = () => ({
     instructions: instructions.text,
+    ...(skillList ? { skills: skillList } : {}),
     ...(repoMap ? { repoMap: repoMap.text } : {}),
   });
-  const tools = selectTools(choice.profile.tier, [...builtinTools(), ...indexTools(index)]);
+  const tools = [
+    ...selectTools(choice.profile.tier, [...builtinTools(), ...indexTools(index)]),
+    ...(skills.length > 0 ? [skillTool(skills)] : []),
+  ];
   const multiAgent =
     config.agent.multi_agent === 'on' ||
     (config.agent.multi_agent === 'auto' && choice.profile.tier === 'large');
@@ -172,6 +186,8 @@ export async function createAgentSession(options: SessionOptions): Promise<Agent
     choice,
     index,
     multiAgent,
+    skills,
+    warnings,
     instructionSources: instructions.sources,
     ...(repoMap ? { repoMap } : {}),
     async reloadInstructions() {

@@ -251,6 +251,7 @@ async function runAgentWith(
     approver: plainApprover(args.yes, (line) => err(line)),
     askUser: () => Promise.resolve(NO_USER_ANSWER),
   });
+  for (const warning of session.warnings) err(fmt.errYellow(warning));
   if (resumed) SessionRecorder.resume(session.agent, resumed);
   if (args.plan) session.agent.mode = 'plan';
   const recorder =

@@ -77,6 +77,7 @@ export const COMMANDS: Array<[string, string]> = [
   ['/act', 'leave plan mode; after a plan, carry it out'],
   ['/map', 'rebuild and show the repo map in the system prompt'],
   ['/todos', "show the model's task list"],
+  ['/skills', 'list the skills the model can load'],
   ['/model', 'show the model and its profile'],
   ['/verbose', 'toggle full tool output (also Ctrl+O)'],
   ['/exit', 'quit (also Ctrl+D, or Ctrl+C twice)'],
@@ -363,6 +364,16 @@ export class UiController {
         this.setMode('act');
         if (carryOut) this.turnPromise = this.runTurn(CARRY_OUT_PLAN, '/act');
         else this.notice('info', 'Anvil can make changes again.');
+        return true;
+      }
+      case '/skills': {
+        const skills = this.session.skills;
+        this.notice(
+          'info',
+          skills.length === 0
+            ? 'No skills. Add one as .anvil/skills/<name>/SKILL.md (or in ~/.anvil/skills) with a name and description in its front matter.'
+            : `Skills:\n${skills.map((s) => `${s.name} (${s.source}): ${s.description}`).join('\n')}`,
+        );
         return true;
       }
       case '/todos': {
