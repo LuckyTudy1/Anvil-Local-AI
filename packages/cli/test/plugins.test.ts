@@ -1,6 +1,6 @@
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, isToolAction, Sandbox } from '@anvil/core';
 import { loadPlugins, resolvePluginPath, toolProblem } from '../src/plugins.js';
@@ -74,8 +74,10 @@ describe('plugins', () => {
   });
 
   it('resolves paths and checks tools', () => {
-    expect(resolvePluginPath('/abs/p.mjs', '/home/a/.anvil', '/proj')).toBe('/abs/p.mjs');
-    expect(resolvePluginPath('./p.mjs', '/home/a/.anvil', '/proj')).toBe('/home/a/.anvil/p.mjs');
+    const home = resolve('/home/a/.anvil');
+    const abs = resolve('/abs/p.mjs');
+    expect(resolvePluginPath(abs, home, '/proj')).toBe(abs);
+    expect(resolvePluginPath('./p.mjs', home, '/proj')).toBe(join(home, 'p.mjs'));
     expect(() => resolvePluginPath('anvil-no-such-plugin', '/nowhere', '/nowhere')).toThrow(
       /cannot find the package/,
     );
