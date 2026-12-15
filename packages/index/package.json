@@ -9,6 +9,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@anvil/core": "workspace:*"
+    "@anvil/core": "workspace:*",
+    "@anvil/tools": "workspace:*",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
+    "zod": "^4.6.7"
   }
 }
