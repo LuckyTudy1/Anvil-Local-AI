@@ -5,10 +5,12 @@ import {
   AnvilError,
   BRAND,
   loadConfig,
+  Sandbox,
   SessionStore,
   type LoadedConfig,
   type SavedSession,
 } from '@anvil/core';
+import { buildRepoMap, RepoIndex } from '@anvil/index';
 import { HELP, parseCliArgs, type CliArgs } from './args.js';
 import { plainApprover, runAgentPlain, NO_USER_ANSWER } from './commands/agent-plain.js';
 import { runChat } from './commands/chat.js';
@@ -56,6 +58,8 @@ export async function main(argv: string[]): Promise<number> {
         return await runAgent(args, loaded, cwd);
       case 'sessions':
         return await runSessions(loaded, cwd);
+      case 'map':
+        return await runMap(args, cwd);
       case 'chat': {
         const input = createLineReader();
         try {
@@ -108,6 +112,33 @@ function age(date: Date): string {
   if (minutes < 60) return `${minutes}m ago`;
   if (minutes < 48 * 60) return `${Math.round(minutes / 60)}h ago`;
   return `${Math.round(minutes / 1440)}d ago`;
+}
+
+/** Print the repo map, as the agent's system prompt would hold it. */
+async function runMap(args: CliArgs, cwd: string): Promise<number> {
+  const sandbox = await Sandbox.create(cwd);
+  const index = new RepoIndex(sandbox.root);
+  const started = Date.now();
+  await index.refresh();
+  // Focus words that look like paths centre the ranking on files; others boost symbols.
+  const focusFiles = args.rest.filter((word) => /[/\\]|\.\w+$/.test(word));
+  const focusIdentifiers = args.rest.filter((word) => !focusFiles.includes(word));
+  const text = buildRepoMap(index, {
+    maxTokens: args.tokens ?? 2048,
+    focusFiles,
+    focusIdentifiers,
+  });
+  if (!text) {
+    err(fmt.errDim('No supported source files found.'));
+    return 1;
+  }
+  out(text);
+  err(
+    fmt.errDim(
+      `\n${index.size} source files indexed in ${Date.now() - started} ms; map is about ${Math.ceil(text.length / 3.5)} tokens.`,
+    ),
+  );
+  return 0;
 }
 
 async function runSessions(loaded: LoadedConfig, cwd: string): Promise<number> {

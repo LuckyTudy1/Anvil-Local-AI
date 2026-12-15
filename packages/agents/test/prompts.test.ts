@@ -10,6 +10,7 @@ import {
   loadInstructions,
   promptVersion,
   renderPrompt,
+  repoMapBudget,
   selectTools,
 } from '../src/index.js';
 
@@ -33,12 +34,31 @@ describe('coder agent', () => {
   it('builds the system prompt with environment and project instructions', () => {
     const text = coderSystemPrompt(
       { cwd: '/work/app', os: 'Linux 6', shell: 'bash', date: '2026-01-02' },
-      'Use pnpm, never npm.',
+      { instructions: 'Use pnpm, never npm.' },
     );
     expect(text).toContain('Project root: /work/app');
     expect(text).toContain("Today's date: 2026-01-02");
     expect(text).toMatch(/# Project instructions\n[^\n]+\n\nUse pnpm, never npm\.\n$/);
-    expect(coderSystemPrompt({ cwd: '/w' }, '  ')).not.toContain('Project instructions');
+    expect(coderSystemPrompt({ cwd: '/w' }, { instructions: '  ' })).not.toContain(
+      'Project instructions',
+    );
+  });
+
+  it('appends the repo map after the project instructions', () => {
+    const text = coderSystemPrompt(
+      { cwd: '/w' },
+      { instructions: 'Use pnpm.', repoMap: 'src/a.ts:\n     1│ export function a()' },
+    );
+    expect(text.indexOf('# Project instructions')).toBeLessThan(text.indexOf('# Repository map'));
+    expect(text).toMatch(
+      /# Repository map\n[^\n]+\n\nsrc\/a\.ts:\n {5}1│ export function a\(\)\n$/,
+    );
+  });
+
+  it('sizes the repo map by tier, capped at 10% of the context', () => {
+    expect(repoMapBudget('small', 32_768)).toBe(1024);
+    expect(repoMapBudget('large', 32_768)).toBe(3276);
+    expect(repoMapBudget('medium', 131_072, 500)).toBe(500);
   });
 
   it('offers small models only the core tools', () => {

@@ -186,6 +186,21 @@ export class Agent {
     this.session.filesRead.clear();
   }
 
+  /** Names of the tools offered to the model. */
+  get toolNames(): string[] {
+    return this.specs.map((spec) => spec.name);
+  }
+
+  /** Estimated tokens by part of the prompt, for /context. */
+  contextBreakdown(): { system: number; tools: number; conversation: number } {
+    const [system, ...rest] = this.messages;
+    return {
+      system: system ? this.counter.estimateMessages([system]) : 0,
+      tools: this.counter.estimateTools(this.specs),
+      conversation: this.counter.estimateMessages(rest),
+    };
+  }
+
   /** Forget the conversation (keeps the system prompt). */
   clear(): void {
     this.messages.splice(1);

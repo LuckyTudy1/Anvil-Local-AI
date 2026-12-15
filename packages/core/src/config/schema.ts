@@ -96,6 +96,14 @@ export const ConfigSchema = z.strictObject({
       save: z.boolean().default(true),
     })
     .prefault({}),
+  repo_map: z
+    .strictObject({
+      /** Put a ranked map of the project's code in the system prompt. */
+      enabled: z.boolean().default(true),
+      /** Token budget for the map. Default: by model tier, at most 10% of the context. */
+      max_tokens: z.int().min(0).optional(),
+    })
+    .prefault({}),
   ui: z
     .strictObject({
       show_reasoning: z.boolean().default(true),

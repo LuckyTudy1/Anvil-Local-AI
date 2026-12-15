@@ -30,22 +30,45 @@ export function describeShell(): string {
   return platform() === 'win32' ? 'cmd.exe' : 'bash';
 }
 
+export interface PromptContext {
+  /** Project instructions (ANVIL.md and friends). */
+  instructions?: string;
+  /** Ranked map of the project's code (see @anvil/index). */
+  repoMap?: string;
+}
+
 /**
- * Project instructions (ANVIL.md and friends) are appended after the base
- * prompt, clearly labelled, so the model can tell Anvil's rules from the
- * project's.
+ * The coding agent's system prompt. Project instructions and the repo map are
+ * appended after the base prompt, clearly labelled, so the model can tell
+ * Anvil's rules from the project's. Both are fixed for a session (rebuilt only
+ * on /clear, /init or /map) so local servers can reuse their prompt cache.
  */
-export function coderSystemPrompt(env: PromptEnvironment, projectInstructions?: string): string {
-  const base = renderPrompt('agent', {
+export function coderSystemPrompt(env: PromptEnvironment, context: PromptContext = {}): string {
+  let text = renderPrompt('agent', {
     os: env.os ?? describeOs(),
     shell: env.shell ?? describeShell(),
     cwd: env.cwd,
     date: env.date ?? new Date().toISOString().slice(0, 10),
   });
-  const extra = projectInstructions?.trim();
-  return extra
-    ? `${base}\n# Project instructions\nThe project's maintainers wrote these for you:\n\n${extra}\n`
-    : base;
+  const instructions = context.instructions?.trim();
+  if (instructions) {
+    text += `\n# Project instructions\nThe project's maintainers wrote these for you:\n\n${instructions}\n`;
+  }
+  const map = context.repoMap?.trim();
+  if (map) {
+    text += `\n# Repository map\nThe project's most used files and definitions, with line numbers. It shows only signatures: read a file before you edit it.\n\n${map}\n`;
+  }
+  return text;
+}
+
+/**
+ * Token budget for the repo map: enough to orient a model without crowding
+ * out the task. Small models get less, and never more than 10% of the context.
+ */
+export function repoMapBudget(tier: ModelTier, contextWindow: number, configured?: number): number {
+  const byTier: Record<ModelTier, number> = { small: 1024, medium: 2048, large: 4096 };
+  const cap = Math.floor(contextWindow * 0.1);
+  return Math.min(configured ?? byTier[tier], cap);
 }
 
 /**

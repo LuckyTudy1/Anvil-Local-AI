@@ -66,6 +66,7 @@ export const COMMANDS: Array<[string, string]> = [
   ['/clear', 'start a new conversation (files are not touched)'],
   ['/context', 'show how full the context window is (alias /cost)'],
   ['/compact', 'summarise older history to free context'],
+  ['/map', 'rebuild and show the repo map in the system prompt'],
   ['/model', 'show the model and its profile'],
   ['/verbose', 'toggle full tool output (also Ctrl+O)'],
   ['/exit', 'quit (also Ctrl+D, or Ctrl+C twice)'],
@@ -88,6 +89,8 @@ export class UiController {
   private resolveQuestion?: (answer: string) => void;
   private pendingNotes: string[] = [];
   private turnPromise?: Promise<void>;
+  /** Work a turn must wait for, e.g. rebuilding the repo map after /clear. */
+  private background?: Promise<void>;
 
   private readonly tracer: Tracer | undefined;
   private readonly onTurnEnd: (() => void) | undefined;
@@ -243,6 +246,7 @@ export class UiController {
 
   /** Resolves when the current turn (if any) has finished. */
   async idle(): Promise<void> {
+    await this.background;
     await this.turnPromise;
   }
 
@@ -285,16 +289,30 @@ export class UiController {
       case '/context':
       case '/cost':
       case '/tokens': {
-        const used = this.state.contextTokens;
+        const agent = this.session.agent;
+        const parts = agent.contextBreakdown();
+        const estimate = parts.system + parts.tools + parts.conversation;
+        // The server's count from the last step, when there was one, is more accurate.
+        const used = this.state.contextTokens > 0 ? this.state.contextTokens : estimate;
         const pct = Math.round((used / this.contextWindow) * 100);
-        const est = this.state.contextEstimated ? ' (estimated)' : '';
+        const est =
+          this.state.contextTokens > 0 && !this.state.contextEstimated ? '' : ' (estimated)';
+        const map = this.session.repoMap
+          ? ` (repo map ${formatTokens(agent.counter.estimate(this.session.repoMap.text))})`
+          : '';
         this.notice(
           'info',
-          `Context: ${formatTokens(used)} of ${formatTokens(this.contextWindow)} tokens (${pct}%)${est}, ` +
-            `${this.session.agent.messages.length} messages. Local models cost nothing per token.`,
+          `Context: ${formatTokens(used)} of ${formatTokens(this.contextWindow)} tokens (${pct}%)${est}. ` +
+            `System prompt ${formatTokens(parts.system)}${map}, tools ${formatTokens(parts.tools)}, ` +
+            `conversation ${formatTokens(parts.conversation)} in ${agent.messages.length - 1} messages. ` +
+            'Local models cost nothing per token.',
         );
         return true;
       }
+      case '/map':
+        if (this.state.running) return busy();
+        this.background = this.showMap();
+        return true;
       case '/clear':
         if (this.state.running) return busy();
         this.session.agent.clear();
@@ -303,6 +321,11 @@ export class UiController {
         this.notice(
           'info',
           'Started a new conversation. Your files are unchanged; use /undo to revert edits.',
+        );
+        // Files may have changed since the map was built.
+        this.background = this.session.rebuildRepoMap().then(
+          () => undefined,
+          () => undefined,
         );
         return true;
       case '/undo':
@@ -343,6 +366,35 @@ export class UiController {
       this.abort = undefined;
       this.set({ running: false });
     }
+  }
+
+  private async showMap(): Promise<void> {
+    let map;
+    try {
+      map = await this.session.rebuildRepoMap();
+    } catch (error) {
+      this.notice('warn', `Could not build the repo map: ${(error as Error).message}`);
+      return;
+    }
+    if (!map) {
+      this.notice(
+        'info',
+        this.session.index.size === 0
+          ? 'No repo map: no supported source files were found.'
+          : 'No repo map: it is disabled in the config, or the context window is too small.',
+      );
+      return;
+    }
+    const tokens = formatTokens(this.session.agent.counter.estimate(map.text));
+    this.push({
+      kind: 'help',
+      lines: [
+        `Repo map: ${tokens} tokens (budget ${formatTokens(map.budgetTokens)}) from ${map.files} source files, built in ${(map.millis / 1000).toFixed(1)}s.`,
+        'It is part of the system prompt; the agent can also call find_symbol.',
+        '',
+        ...map.text.split('\n'),
+      ],
+    });
   }
 
   private async init(): Promise<void> {
@@ -398,6 +450,8 @@ export class UiController {
     this.abort = new AbortController();
     this.set({ running: true, step: 0 });
     try {
+      // The system prompt must not change mid-turn.
+      await this.background;
       for await (const event of this.session.agent.run(input, this.abort.signal)) {
         this.tracer?.event(event);
         this.apply(event);

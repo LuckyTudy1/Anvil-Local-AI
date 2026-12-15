@@ -2,7 +2,7 @@ import { parseArgs } from 'node:util';
 import { AnvilError, BRAND } from '@anvil/core';
 
 export type Command =
-  'agent' | 'chat' | 'sessions' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
+  'agent' | 'chat' | 'sessions' | 'map' | 'models' | 'doctor' | 'trust' | 'help' | 'version';
 
 export interface CliArgs {
   command: Command;
@@ -19,6 +19,10 @@ export interface CliArgs {
   continue: boolean;
   /** Resume a saved session by id (or unique prefix). */
   resume?: string;
+  /** Token budget for `anvil map`. */
+  tokens?: number;
+  /** Positional arguments after the command (focus names for `anvil map`). */
+  rest: string[];
 }
 
 export const HELP = `${BRAND.name}: a local-first coding agent
@@ -28,6 +32,7 @@ Usage:
   ${BRAND.bin} -p "task" [--yes]    run one task without the UI; the answer goes to stdout
   ${BRAND.bin} -c                   continue the most recent session in this project
   ${BRAND.bin} sessions             list saved sessions for this project (resume with -r <id>)
+  ${BRAND.bin} map [names...]       print the repo map the model sees, optionally focused on files or symbols
   ${BRAND.bin} chat                 plain chat with the model, no tools
   ${BRAND.bin} models               list models on configured and detected servers
   ${BRAND.bin} doctor               show config, detected servers and the resolved model profile
@@ -42,6 +47,7 @@ Options:
   -c, --continue           continue the most recent session in this project
   -r, --resume <id>        resume a saved session (see \`${BRAND.bin} sessions\`)
       --trace <file>       append a JSONL log of every agent event (for debugging and evals)
+      --tokens <n>         token budget for \`${BRAND.bin} map\` (default 2048)
   -h, --help               show this help
   -v, --version            show the version
 
@@ -49,7 +55,7 @@ In a session: type a task and press Enter. Esc interrupts, /undo reverts the
 last turn's file changes, /help lists commands.
 `;
 
-const COMMANDS = new Set<Command>(['chat', 'sessions', 'models', 'doctor', 'trust']);
+const COMMANDS = new Set<Command>(['chat', 'sessions', 'map', 'models', 'doctor', 'trust']);
 
 export function parseCliArgs(argv: string[]): CliArgs {
   let parsed;
@@ -64,6 +70,7 @@ export function parseCliArgs(argv: string[]): CliArgs {
         print: { type: 'string', short: 'p' },
         yes: { type: 'boolean', short: 'y' },
         trace: { type: 'string' },
+        tokens: { type: 'string' },
         continue: { type: 'boolean', short: 'c' },
         resume: { type: 'string', short: 'r' },
         help: { type: 'boolean', short: 'h' },
@@ -86,6 +93,13 @@ export function parseCliArgs(argv: string[]): CliArgs {
     }
     command = first;
   }
+  let tokens: number | undefined;
+  if (values.tokens !== undefined) {
+    tokens = Number(values.tokens);
+    if (!Number.isInteger(tokens) || tokens < 1) {
+      throw new AnvilError(`--tokens must be a positive whole number, not "${values.tokens}".`);
+    }
+  }
   return {
     command,
     cwd: values.cwd ?? process.cwd(),
@@ -94,6 +108,8 @@ export function parseCliArgs(argv: string[]): CliArgs {
     ...(values.trace !== undefined ? { trace: values.trace } : {}),
     ...(values.resume !== undefined ? { resume: values.resume } : {}),
     continue: values.continue ?? false,
+    ...(tokens !== undefined ? { tokens } : {}),
+    rest: command === 'agent' ? positionals : positionals.slice(1),
     ...(values.model !== undefined ? { model: values.model } : {}),
     ...(values.provider !== undefined ? { provider: values.provider } : {}),
   };

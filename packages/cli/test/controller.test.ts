@@ -169,13 +169,39 @@ describe('UiController', () => {
     expect(controller.submit('/nope')).toBe(false);
     expect(notices(controller.getState()).at(-1)).toMatch(/Unknown command \/nope/);
     controller.submit('/context');
-    expect(notices(controller.getState()).at(-1)).toMatch(/^Context: 0 of 16k tokens \(0%\)/);
+    expect(notices(controller.getState()).at(-1)).toMatch(
+      /^Context: [\d.]+k? of 16k tokens \(\d+%\) \(estimated\)\. System prompt [\d.]+k?, tools [\d.]+k?, conversation 0 in 0 messages/,
+    );
     controller.submit('/undo');
     await waitFor(controller, (s) => notices(s).some((n) => /Checkpoints are disabled/.test(n)));
     controller.submit('/verbose');
     expect(controller.getState().verbose).toBe(true);
     controller.submit('/exit');
     expect(controller.getState().exiting).toBe(true);
+  });
+
+  it('puts a repo map in the system prompt and rebuilds it on /map and /clear', async () => {
+    const { controller, root, session } = await setup([], false);
+    expect(session.repoMap).toBeUndefined(); // empty project
+    await writeFile(join(root, 'shop.ts'), 'export function checkout(total: number) {}\n');
+    controller.submit('/map');
+    await controller.idle();
+    const help = controller.getState().done.at(-1);
+    expect(help).toMatchObject({ kind: 'help' });
+    expect(help?.kind === 'help' && help.lines.join('\n')).toContain(
+      'export function checkout(total: number)',
+    );
+    expect(session.agent.messages[0]!.content).toContain('# Repository map');
+    expect(session.agent.toolNames).toContain('find_symbol');
+
+    await writeFile(join(root, 'tax.ts'), 'export function vatFor(total: number) {}\n');
+    controller.submit('/clear');
+    await controller.idle();
+    expect(session.agent.messages[0]!.content).toContain('vatFor');
+    controller.submit('/context');
+    expect(notices(controller.getState()).at(-1)).toMatch(
+      /System prompt [\d.]+k? \(repo map \d+\)/,
+    );
   });
 
   it('/init writes ANVIL.md and loads it into the system prompt', async () => {
