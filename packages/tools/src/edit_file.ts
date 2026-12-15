@@ -63,7 +63,9 @@ export const editFileTool = defineTool({
     const search = toLf(input.search);
     const replace = toLf(input.replace);
     if (search === replace)
-      return toolError('<search> and <replace> are identical, so there is nothing to change.');
+      return toolError(
+        '<search> and <replace> are identical, so there is nothing to change. Put the new version of the lines in <replace>. If the file is already right, stop editing it and look for the real cause elsewhere: read the error output again, or read the file.',
+      );
 
     const elision = findElision(replace, search);
     if (elision !== undefined) {

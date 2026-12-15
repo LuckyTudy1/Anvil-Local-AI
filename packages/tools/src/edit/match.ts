@@ -171,6 +171,20 @@ function stripLineNumbers(text: string): string | undefined {
   return lines.map((l) => l.replace(LINE_NUMBER_PREFIX, '')).join('\n');
 }
 
+/**
+ * Strip a gutter from a replacement block once we know the model copied one
+ * into the search block. Models renumber or restart the gutter as they write
+ * new lines (8, 9, ... 27, then 10, 11 again), so the numbers need not be
+ * consecutive: it is enough that most lines carry one.
+ */
+function stripReplacementGutter(text: string): string {
+  const lines = text.split('\n');
+  const nonBlank = lines.filter((l) => l.trim() !== '');
+  const numbered = nonBlank.filter((l) => LINE_NUMBER_PREFIX.test(l)).length;
+  if (numbered === 0 || numbered * 2 < nonBlank.length) return text;
+  return lines.map((l) => l.replace(LINE_NUMBER_PREFIX, '')).join('\n');
+}
+
 function locate(
   content: string,
   search: string,
@@ -322,13 +336,19 @@ export function findMatch(content: string, search: string, replace: string): Mat
         'The search text is empty. To create a new file use write_file; to edit, copy the exact lines to change into <search>.',
     };
   }
-  const direct = locate(content, search, replace, false);
+  // Models copy the line-number gutter from read_file output into the search
+  // block, the replacement, or both.
+  const strippedSearch = stripLineNumbers(search);
+  // A gutter in the replacement only, when the search text has none: strip it
+  // rather than write numbers into the file. (A file whose lines really start
+  // with numbers, like TSV data, has them in the search text too.)
+  const directReplace =
+    strippedSearch === undefined ? (stripLineNumbers(replace) ?? replace) : replace;
+  const direct = locate(content, search, directReplace, false);
   if (direct) return direct;
 
-  // Models copy the line-number gutter from read_file output into the search block.
-  const strippedSearch = stripLineNumbers(search);
   if (strippedSearch !== undefined) {
-    const strippedReplace = stripLineNumbers(replace) ?? replace;
+    const strippedReplace = stripReplacementGutter(replace);
     const viaStripped = locate(content, strippedSearch, strippedReplace, true);
     if (viaStripped) return viaStripped;
   }

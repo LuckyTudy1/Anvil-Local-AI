@@ -87,6 +87,28 @@ describe('findMatch', () => {
     expect(apply(stats, search, replace)).toContain('export function median(v) {\n  return 2;\n}');
   });
 
+  it('strips a renumbered gutter from the replacement (seen with qwen2.5-coder-7b)', () => {
+    const stats = 'export function median(v) {\n  return 1;\n}\n';
+    const search = 'export function median(v) {\n2\t  return 1;\n3\t}';
+    // New lines numbered 2..5, then the kept function restarts at 1.
+    const replace =
+      'export function mode(v) {\n2\t  return 0;\n3\t}\n4\t\n1\texport function median(v) {\n2\t  return 1;\n3\t}';
+    expect(apply(stats, search, replace)).toBe(
+      'export function mode(v) {\n  return 0;\n}\n\nexport function median(v) {\n  return 1;\n}\n',
+    );
+  });
+
+  it('strips a gutter that appears only in the replacement', () => {
+    expect(
+      apply(file, 'function b() {\n  return 2;', '7\tfunction b() {\n8\t  return 9;'),
+    ).toContain('function b() {\n  return 9;');
+    // Real numbered data in both blocks is left alone.
+    const tsv = 'id\tname\n1\tapple\n2\tpear\n';
+    expect(apply(tsv, '1\tapple\n2\tpear', '1\tapple\n2\tplum')).toBe(
+      'id\tname\n1\tapple\n2\tplum\n',
+    );
+  });
+
   it('does not mistake numbered code for a gutter', () => {
     const data = 'rows:\n1  apple\n5  pear\n9  plum\n';
     // Not consecutive, so not a gutter: matched literally.
