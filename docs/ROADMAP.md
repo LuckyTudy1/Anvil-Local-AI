@@ -3,15 +3,15 @@
 Milestones come from the original brief. Each one ends with something that runs
 end-to-end and a report in `docs/milestones/`.
 
-| Milestone               | Scope                                                                     | Status                       |
-| ----------------------- | ------------------------------------------------------------------------- | ---------------------------- |
-| M0 Foundations          | monorepo, config, providers, streaming chat CLI, CI                       | done: `M0.md`                |
-| M1 Single agent         | loop, file/edit/shell tools, permissions, checkpoints, TUI, text protocol | done: `M1.md`                |
-| M2 Context              | tree-sitter index, repo map, symbol tools, compaction, sessions           | done: `M2.md`                |
-| M3 Verification + evals | test runner, verify loop, loop guard, plan mode, headless, 20 evals       | done: `M3.md`                |
-| M4 Multi-agent          | orchestrator, specialists, reviewer, delegate                             | done: `M4.md`                |
-| M5 Extensibility        | skills, MCP client, plugin API, hosted providers                          | done: `M5.md`                |
-| M6 Release              | Docker sandbox, single binaries, setup wizard, docs site                  | done: `M6.md`, tagged v0.1.0 |
+| Milestone               | Scope                                                                     | Status                     |
+| ----------------------- | ------------------------------------------------------------------------- | -------------------------- |
+| M0 Foundations          | monorepo, config, providers, streaming chat CLI, CI                       | done: `M0.md`              |
+| M1 Single agent         | loop, file/edit/shell tools, permissions, checkpoints, TUI, text protocol | done: `M1.md`              |
+| M2 Context              | tree-sitter index, repo map, symbol tools, compaction, sessions           | done: `M2.md`              |
+| M3 Verification + evals | test runner, verify loop, loop guard, plan mode, headless, 20 evals       | done: `M3.md`              |
+| M4 Multi-agent          | orchestrator, specialists, reviewer, delegate                             | done: `M4.md`              |
+| M5 Extensibility        | skills, MCP client, plugin API, hosted providers                          | done: `M5.md`              |
+| M6 Release              | Docker sandbox, single binaries, setup wizard, docs site                  | done: `M6.md`, 0.1.0 ready |
 
 ## Deferred / open issues
 

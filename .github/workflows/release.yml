@@ -1,14 +1,25 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 builds the single-file executables, runs each
-# one that a standard runner can start, and creates a *draft* GitHub release
-# with the binaries and SHA256SUMS. A maintainer reviews and publishes it.
-# Run it by hand (workflow_dispatch) to build and test without releasing.
+# Builds the single-file executables and runs each one that a standard runner
+# can start. Then, for a release, puts them and SHA256SUMS on a *draft* GitHub
+# release (.github/scripts/draft-release.sh). A maintainer reviews and
+# publishes it. Two ways to make a release:
+#
+# - Actions tab, "Run workflow" on main, with "Create a draft release" ticked.
+#   Publishing the draft creates the tag.
+# - Push a tag such as v0.1.0 (it must match the CLI's version).
+#
+# Run by hand without the box ticked, it only builds and tests.
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release:
+        description: Create a draft release (run on main)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,6 +39,10 @@ jobs:
         with:
           bun-version: 1.4.4
       - run: pnpm install --frozen-lockfile
+      - name: Releases are made from main
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        run: |
+          test "$GITHUB_REF" = refs/heads/main || { echo "Run the release on main, not $GITHUB_REF_NAME"; exit 1; }
       - name: Check the tag matches the version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
@@ -75,7 +90,7 @@ jobs:
   release:
     name: draft release
     needs: smoke
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -85,17 +100,7 @@ jobs:
         with:
           name: binaries
           path: bin
-      - run: cd bin && sha256sum anvil-* > SHA256SUMS && cat SHA256SUMS
-      - name: Create the draft release
+      - name: Create or update the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          # This version's section of CHANGELOG.md, without its heading.
-          awk -v v="${GITHUB_REF_NAME#v}" '
-            /^## / { if (found) exit; if (index($0, v)) { found = 1; next } }
-            found' CHANGELOG.md > notes.md
-          # 0.x versions are marked as pre-releases.
-          pre=""
-          case "$GITHUB_REF_NAME" in v0.*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" bin/* $pre \
-            --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
+        run: .github/scripts/draft-release.sh

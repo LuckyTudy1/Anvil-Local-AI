@@ -63,11 +63,17 @@ fixture.
 
 1. Set `version` in `packages/cli/package.json` (for example `0.1.0`) and
    give that version's section in `CHANGELOG.md` a date.
-2. Commit, then tag and push: `git tag v0.1.0 && git push origin v0.1.0`.
-3. The Release workflow checks that the tag matches the version, compiles
-   the executables, runs the Linux x64, macOS arm64 and Windows x64 ones, and
-   creates a **draft** release with the binaries and `SHA256SUMS`.
-4. Read the draft and publish it.
+2. Commit and merge to `main`.
+3. Start the Release workflow, either way:
+   - in the Actions tab: Release, "Run workflow" on `main`, with
+     "Create a draft release" ticked;
+   - or push a tag: `git tag v0.1.0 && git push origin v0.1.0` (it must
+     match the version).
+4. The workflow compiles the executables and runs the Linux x64, macOS arm64
+   and Windows x64 ones. Then it creates a **draft** release with the
+   binaries, `SHA256SUMS` and the CHANGELOG section.
+5. Read the draft and publish it. Publishing a draft made from the Actions
+   tab creates the tag.
 
 The Linux arm64 and macOS x64 executables are built the same way but no
 standard runner can start them, so test them by hand when you can.
