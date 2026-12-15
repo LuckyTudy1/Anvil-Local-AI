@@ -12,7 +12,7 @@ export const editFileTool = defineTool({
   description: [
     'Change part of an existing file by replacing an exact block of text.',
     '<search> must be copied exactly from the file, including indentation, and must match only one place: include a few unchanged lines around the change if needed.',
-    '<replace> is the new text for that block. Write the complete new code; never use placeholders like "// ... existing code ...".',
+    '<replace> is the new text for that block: everything in <search> is removed, so to add code next to existing code, repeat the existing code in <replace>. Write complete code; never use placeholders like "// ... existing code ...".',
     'To change several places, make several edit_file calls.',
   ].join(' '),
   input: z.object({
