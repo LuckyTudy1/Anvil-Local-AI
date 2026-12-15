@@ -34,6 +34,8 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' },
       ],
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      // Tools implement an async interface; many have nothing to await.
+      '@typescript-eslint/require-await': 'off',
     },
   },
   {
