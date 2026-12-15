@@ -1,0 +1,534 @@
+import type { CheckpointStore, Checkpoint } from '../checkpoints.js';
+import type { Config } from '../config/schema.js';
+import { errorMessage, isAbortError } from '../errors.js';
+import type { Message, ModelProfile, ModelProvider, ToolCall, ToolSpec, Usage } from '../model.js';
+import type { Approver, PermissionPolicy } from '../permissions/policy.js';
+import type { Sandbox } from '../sandbox.js';
+import {
+  isToolAction,
+  toolSpec,
+  type AnyTool,
+  type SessionState,
+  type ToolContext,
+  type ToolResult,
+} from '../tool.js';
+import { truncateMiddle } from '../util/text.js';
+import { contextBudget, fitToContext } from './context.js';
+import { LoopGuard, type GuardVerdict } from './loop-guard.js';
+import { TokenCounter } from './tokens.js';
+
+/**
+ * The agent loop (DESIGN.md §8): call the model, run the tools it asks for,
+ * feed results back, repeat until it answers without tools, a budget runs
+ * out, the user interrupts, or the loop guard decides it is stuck.
+ *
+ * Everything observable is emitted as an AgentEvent, so the TUI, headless
+ * mode and tests all drive the same code.
+ */
+
+export type TurnEndReason = 'done' | 'max_steps' | 'aborted' | 'denied' | 'stuck' | 'error';
+
+export type ToolStatus = 'ok' | 'error' | 'denied' | 'skipped';
+
+export type AgentEvent =
+  | { type: 'step_start'; step: number }
+  | { type: 'text'; delta: string }
+  | { type: 'reasoning'; delta: string }
+  | { type: 'tool_call'; call: ToolCall }
+  | { type: 'tool_output'; callId: string; chunk: string }
+  | { type: 'tool_result'; call: ToolCall; result: ToolResult; status: ToolStatus }
+  | { type: 'checkpoint'; checkpoint: Checkpoint }
+  | { type: 'notice'; level: 'info' | 'warn'; message: string }
+  | { type: 'usage'; usage: Usage; contextTokens: number; contextWindow: number }
+  | { type: 'turn_end'; reason: TurnEndReason; message?: string };
+
+export interface AgentOptions {
+  provider: ModelProvider;
+  model: string;
+  profile: ModelProfile;
+  tools: AnyTool[];
+  systemPrompt: string;
+  sandbox: Sandbox;
+  config: Config;
+  policy: PermissionPolicy;
+  approver: Approver;
+  askUser?: (question: string) => Promise<string>;
+  checkpoints?: CheckpointStore;
+  /** How to show a tool call example to the model (text protocol or JSON). */
+  formatExample?: (call: { name: string; arguments: Record<string, unknown> }) => string;
+}
+
+/** A checkpoint taken before a turn that changed files; /undo restores these. */
+export interface TurnCheckpoint {
+  turn: number;
+  prompt: string;
+  checkpoint: Checkpoint;
+}
+
+const ACTION_ANNOUNCED =
+  /(\b(I('ll| will| am going to)|let me|let's|now I('ll| will)|next,? I('ll| will))\b[^.!?\n]{0,120}[.:]?\s*$)|:\s*$/i;
+const MAX_NUDGES = 2;
+
+function defaultExample(call: { name: string; arguments: Record<string, unknown> }): string {
+  return JSON.stringify({ name: call.name, arguments: call.arguments });
+}
+
+export class Agent {
+  readonly messages: Message[];
+  readonly session: SessionState = { filesRead: new Set() };
+  readonly turnCheckpoints: TurnCheckpoint[] = [];
+  readonly counter = new TokenCounter();
+  private readonly guidance: string[] = [];
+  private readonly toolsByName: Map<string, AnyTool>;
+  private readonly specs: ToolSpec[];
+  private turn = 0;
+  /** Prompt tokens of the last request, as reported by the server or estimated. */
+  lastContextTokens = 0;
+
+  constructor(private readonly options: AgentOptions) {
+    this.messages = [{ role: 'system', content: options.systemPrompt }];
+    this.toolsByName = new Map(options.tools.map((t) => [t.name, t]));
+    this.specs = options.tools.map(toolSpec);
+  }
+
+  get profile(): ModelProfile {
+    return this.options.profile;
+  }
+
+  /** Queue guidance typed by the user while the agent is working. */
+  inject(text: string): void {
+    this.guidance.push(text);
+  }
+
+  /** Forget the conversation (keeps the system prompt). */
+  clear(): void {
+    this.messages.splice(1);
+    this.session.filesRead.clear();
+  }
+
+  async *run(input: string, signal: AbortSignal): AsyncGenerator<AgentEvent> {
+    this.turn++;
+    this.messages.push({ role: 'user', content: input });
+    const guard = new LoopGuard();
+    const maxSteps = this.options.config.agent.max_steps;
+    let checkpointed = false;
+    let nudges = 0;
+
+    for (let step = 1; ; step++) {
+      if (signal.aborted) {
+        yield { type: 'turn_end', reason: 'aborted' };
+        return;
+      }
+      if (step > maxSteps) {
+        yield {
+          type: 'turn_end',
+          reason: 'max_steps',
+          message: `Stopped after ${maxSteps} steps. Say "continue" to keep going.`,
+        };
+        return;
+      }
+      while (this.guidance.length > 0) {
+        this.messages.push({
+          role: 'user',
+          content: `Guidance from the user while you work: ${this.guidance.shift()!}`,
+        });
+      }
+      if (step === Math.floor(maxSteps * 0.8)) {
+        this.messages.push({
+          role: 'user',
+          content: `Note: you have used ${step} of ${maxSteps} steps. Finish the most important part and summarise what remains.`,
+        });
+      }
+
+      yield { type: 'step_start', step };
+      const budget = contextBudget(this.options.profile);
+      const fitted = fitToContext(this.messages, this.specs, budget, this.counter);
+      if (fitted.stubbed > 0) {
+        yield {
+          type: 'notice',
+          level: 'info',
+          message: `Context nearly full: hid ${fitted.stubbed} old tool result(s).`,
+        };
+      }
+
+      let text = '';
+      const calls: ToolCall[] = [];
+      const callErrors: Array<{ raw: string; error: string }> = [];
+      let stopReason = 'end_turn';
+      try {
+        for await (const event of this.options.provider.chat(
+          {
+            model: this.options.model,
+            messages: fitted.messages,
+            tools: this.specs,
+            profile: this.options.profile,
+          },
+          signal,
+        )) {
+          switch (event.type) {
+            case 'text':
+              text += event.delta;
+              yield event;
+              break;
+            case 'reasoning':
+              yield event;
+              break;
+            case 'tool_call':
+              calls.push(event.call);
+              yield { type: 'tool_call', call: event.call };
+              break;
+            case 'tool_call_error':
+              callErrors.push({ raw: event.raw, error: event.error });
+              break;
+            case 'usage':
+              if (event.usage.inputTokens > 0) {
+                this.counter.calibrate(fitted.estimatedTokens, event.usage.inputTokens);
+                this.lastContextTokens = event.usage.inputTokens;
+              } else {
+                this.lastContextTokens = fitted.estimatedTokens;
+              }
+              yield {
+                type: 'usage',
+                usage: event.usage,
+                contextTokens: this.lastContextTokens,
+                contextWindow: this.options.profile.contextWindow,
+              };
+              break;
+            case 'done':
+              stopReason = event.stopReason;
+              break;
+          }
+        }
+      } catch (error) {
+        if (signal.aborted || isAbortError(error)) {
+          if (text.length > 0)
+            this.messages.push({
+              role: 'assistant',
+              content: `${text}\n[interrupted by the user]`,
+            });
+          yield { type: 'turn_end', reason: 'aborted' };
+          return;
+        }
+        yield { type: 'turn_end', reason: 'error', message: errorMessage(error) };
+        return;
+      }
+      if (this.lastContextTokens === 0) this.lastContextTokens = fitted.estimatedTokens;
+
+      if (stopReason === 'aborted') {
+        if (text.length > 0)
+          this.messages.push({ role: 'assistant', content: `${text}\n[interrupted by the user]` });
+        yield { type: 'turn_end', reason: 'aborted' };
+        return;
+      }
+
+      this.messages.push({
+        role: 'assistant',
+        content: text,
+        ...(calls.length > 0 ? { toolCalls: calls } : {}),
+      });
+
+      if (callErrors.length > 0 && calls.length === 0) {
+        const first = callErrors[0]!;
+        const verdict = guard.checkError(first.error);
+        if (verdict.action === 'stop') {
+          yield {
+            type: 'turn_end',
+            reason: 'stuck',
+            message: `The model ${verdict.reason}. Give it more specific guidance.`,
+          };
+          return;
+        }
+        yield {
+          type: 'notice',
+          level: 'warn',
+          message: `Could not parse a tool call: ${first.error}`,
+        };
+        this.messages.push({
+          role: 'user',
+          content: `Your tool call could not be used: ${first.error}\nWrite the tool call again in the correct format.${verdict.action === 'warn' ? ` ${verdict.note}` : ''}`,
+        });
+        continue;
+      }
+
+      if (calls.length === 0) {
+        if (stopReason === 'max_tokens') {
+          yield {
+            type: 'notice',
+            level: 'warn',
+            message: 'The reply hit the output limit; asking the model to continue.',
+          };
+          this.messages.push({
+            role: 'user',
+            content: 'Your reply was cut off. Continue exactly where you stopped.',
+          });
+          continue;
+        }
+        const trimmed = text.trim();
+        if (
+          nudges < MAX_NUDGES &&
+          (trimmed.length === 0 || ACTION_ANNOUNCED.test(trimmed.slice(-200)))
+        ) {
+          nudges++;
+          this.messages.push({
+            role: 'user',
+            content:
+              trimmed.length === 0
+                ? 'Your reply was empty. Continue the task: call a tool, or give your final answer.'
+                : 'You described what you will do but did not call a tool. Call the tool now. If the task is finished, give your final summary instead.',
+          });
+          continue;
+        }
+        yield { type: 'turn_end', reason: 'done' };
+        return;
+      }
+
+      // Run the requested tools in order.
+      let stop: { reason: TurnEndReason; message?: string } | undefined;
+      for (const call of calls) {
+        if (stop) {
+          const skipped: ToolResult = {
+            content: 'Skipped: an earlier action in this reply was not carried out.',
+            isError: true,
+          };
+          this.pushResult(call, skipped);
+          yield { type: 'tool_result', call, result: skipped, status: 'skipped' };
+          continue;
+        }
+        const outcome = yield* this.runTool(call, signal, guard, () => {
+          if (checkpointed || !this.options.checkpoints || !this.options.config.checkpoints.enabled)
+            return undefined;
+          checkpointed = true;
+          return this.takeCheckpoint(input);
+        });
+        if (outcome.stop) stop = outcome.stop;
+      }
+      if (stop) {
+        yield { type: 'turn_end', ...stop };
+        return;
+      }
+    }
+  }
+
+  private async takeCheckpoint(prompt: string): Promise<Checkpoint | undefined> {
+    const label = `before: ${prompt.replace(/\s+/g, ' ').slice(0, 72)}`;
+    const checkpoint = await this.options.checkpoints!.create(label);
+    this.turnCheckpoints.push({ turn: this.turn, prompt, checkpoint });
+    return checkpoint;
+  }
+
+  private pushResult(call: ToolCall, result: ToolResult): void {
+    this.messages.push({
+      role: 'tool',
+      toolCallId: call.id,
+      name: call.name,
+      content: result.content,
+      ...(result.isError ? { isError: true } : {}),
+    });
+  }
+
+  private resultBudgetChars(): number {
+    const chars = this.options.profile.contextWindow * 3.5 * 0.25;
+    return Math.round(Math.min(40_000, Math.max(4_000, chars)));
+  }
+
+  private async *runTool(
+    call: ToolCall,
+    signal: AbortSignal,
+    guard: LoopGuard,
+    ensureCheckpoint: () => Promise<Checkpoint | undefined> | undefined,
+  ): AsyncGenerator<AgentEvent, { stop?: { reason: TurnEndReason; message?: string } }> {
+    const finish = (result: ToolResult, status: ToolStatus): AgentEvent => {
+      const bounded = {
+        ...result,
+        content: truncateMiddle(result.content, this.resultBudgetChars()),
+      };
+      this.pushResult(call, bounded);
+      return { type: 'tool_result', call, result: bounded, status };
+    };
+
+    const tool = this.toolsByName.get(call.name);
+    if (!tool) {
+      yield finish({ content: `Unknown tool ${call.name}.`, isError: true }, 'error');
+      return {};
+    }
+
+    const repeat = guard.checkCall(call);
+    if (repeat.action === 'stop') {
+      yield finish(
+        { content: 'Not run: this exact call has been repeated too many times.', isError: true },
+        'skipped',
+      );
+      return {
+        stop: {
+          reason: 'stuck',
+          message: `The model ${repeat.reason}. Tell it what to do differently.`,
+        },
+      };
+    }
+
+    const parsed = tool.input.safeParse(call.arguments);
+    if (!parsed.success) {
+      const issues = parsed.error.issues
+        .map((i) => `${i.path.length > 0 ? i.path.join('.') : 'arguments'}: ${i.message}`)
+        .join('; ');
+      const example = tool.example
+        ? `\nExample:\n${(this.options.formatExample ?? defaultExample)({ name: tool.name, arguments: tool.example })}`
+        : '';
+      yield finish(
+        { content: `Invalid arguments for ${tool.name}: ${issues}.${example}`, isError: true },
+        'error',
+      );
+      return {};
+    }
+
+    const ctx: ToolContext = {
+      root: this.options.sandbox.root,
+      sandbox: this.options.sandbox,
+      config: this.options.config,
+      session: this.session,
+      signal,
+      resultBudgetChars: this.resultBudgetChars(),
+      ...(this.options.askUser ? { askUser: this.options.askUser } : {}),
+    };
+
+    let prepared;
+    try {
+      prepared = await tool.prepare(parsed.data, ctx);
+    } catch (error) {
+      yield finish(
+        { content: `${tool.name} failed: ${errorMessage(error)}`, isError: true },
+        'error',
+      );
+      return {};
+    }
+    if (!isToolAction(prepared)) {
+      const guarded = this.applyGuard(prepared, guard, repeat);
+      yield finish(guarded.result, prepared.isError ? 'error' : 'ok');
+      return guarded.stop ? { stop: guarded.stop } : {};
+    }
+
+    const decision = this.options.policy.decide(tool, prepared);
+    if (decision.level === 'deny') {
+      yield finish({ content: `Not allowed: ${decision.reason}.`, isError: true }, 'denied');
+      return {};
+    }
+    if (decision.level === 'ask') {
+      const key = this.options.policy.permissionKey(tool, prepared);
+      const answer = await this.options.approver({
+        toolName: tool.name,
+        preview: prepared.preview,
+        reason: decision.reason,
+        permissionKey: key,
+      });
+      if (answer.kind === 'always') this.options.policy.allowForSession(key);
+      if (answer.kind === 'no') {
+        if (answer.feedback?.trim()) {
+          yield finish(
+            {
+              content: `The user declined this action and said: ${answer.feedback.trim()}`,
+              isError: true,
+            },
+            'denied',
+          );
+          return {};
+        }
+        yield finish({ content: 'The user declined this action.', isError: true }, 'denied');
+        return {
+          stop: { reason: 'denied', message: 'Action declined. Tell Anvil what to do instead.' },
+        };
+      }
+    }
+
+    if (prepared.writes) {
+      try {
+        const checkpoint = await ensureCheckpoint();
+        if (checkpoint) yield { type: 'checkpoint', checkpoint };
+      } catch (error) {
+        yield {
+          type: 'notice',
+          level: 'warn',
+          message: `Could not create a checkpoint: ${errorMessage(error)}`,
+        };
+      }
+    }
+
+    const outputs: AgentEvent[] = [];
+    let wake: (() => void) | undefined;
+    ctx.onOutput = (chunk) => {
+      outputs.push({ type: 'tool_output', callId: call.id, chunk });
+      wake?.();
+    };
+    let result: ToolResult | undefined;
+    let failure: unknown;
+    const running = prepared.run().then(
+      (r) => {
+        result = r;
+      },
+      (error: unknown) => {
+        failure = error;
+      },
+    );
+    // Relay streamed output while the tool runs.
+    let done = false;
+    void running.finally(() => {
+      done = true;
+      wake?.();
+    });
+    while (!done || outputs.length > 0) {
+      if (outputs.length > 0) {
+        yield outputs.shift()!;
+        continue;
+      }
+      await new Promise<void>((resolve) => {
+        wake = resolve;
+        if (done || outputs.length > 0) resolve();
+      });
+      wake = undefined;
+    }
+
+    if (failure !== undefined || !result) {
+      yield finish(
+        { content: `${tool.name} failed: ${errorMessage(failure)}`, isError: true },
+        'error',
+      );
+      return {};
+    }
+    if (prepared.writes && !result.isError) guard.noteWrite();
+    const guarded = this.applyGuard(result, guard, repeat);
+    yield finish(guarded.result, result.isError ? 'error' : 'ok');
+    if (signal.aborted) return { stop: { reason: 'aborted' } };
+    return guarded.stop ? { stop: guarded.stop } : {};
+  }
+
+  /**
+   * Add loop-guard warnings to a result the model will read, and decide
+   * whether the same error has come back often enough to stop the turn.
+   */
+  private applyGuard(
+    result: ToolResult,
+    guard: LoopGuard,
+    repeat: GuardVerdict,
+  ): { result: ToolResult; stop?: { reason: TurnEndReason; message: string } } {
+    const notes: string[] = [];
+    if (repeat.action === 'warn') notes.push(repeat.note);
+    if (result.isError) {
+      const verdict = guard.checkError(result.content);
+      if (verdict.action === 'stop') {
+        return {
+          result,
+          stop: {
+            reason: 'stuck',
+            message: `The model ${verdict.reason}. Tell it what to do differently.`,
+          },
+        };
+      }
+      if (verdict.action === 'warn') notes.push(verdict.note);
+    }
+    return {
+      result:
+        notes.length > 0
+          ? { ...result, content: `${result.content}\n\n${notes.join('\n')}` }
+          : result,
+    };
+  }
+}
