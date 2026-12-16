@@ -3,9 +3,10 @@
 #
 # With no release for the version yet, it creates a *draft*, with that
 # version's section of CHANGELOG.md as the notes. Publishing the draft
-# creates the tag at the commit this workflow ran on. When the release
-# already exists, for example because someone published it from the web
-# page and its new tag started this workflow, the files are added to it.
+# creates the tag at the commit this workflow ran on, and that tag starts
+# this workflow again: the release then has its files, so they are left as
+# they are. A release that exists without files, for example one written on
+# the web page, gets them added.
 set -euo pipefail
 
 version=$(node -p "require('./packages/cli/package.json').version")
@@ -14,8 +15,13 @@ tag="v$version"
 (cd bin && sha256sum anvil-* > SHA256SUMS && cat SHA256SUMS)
 
 if gh release view "$tag" > /dev/null 2>&1; then
-  echo "Release $tag exists; adding the files to it."
-  gh release upload "$tag" bin/* --clobber
+  files=$(gh release view "$tag" --json assets --jq '.assets | length')
+  if [ "$files" -gt 0 ]; then
+    echo "Release $tag already has $files files; leaving them as they are."
+    exit 0
+  fi
+  echo "Release $tag has no files yet; adding them."
+  gh release upload "$tag" bin/*
   exit 0
 fi
 

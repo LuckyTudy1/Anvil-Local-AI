@@ -73,7 +73,8 @@ fixture.
    and Windows x64 ones. Then it creates a **draft** release with the
    binaries, `SHA256SUMS` and the CHANGELOG section.
 5. Read the draft and publish it. Publishing a draft made from the Actions
-   tab creates the tag.
+   tab creates the tag. The tag starts the workflow again, which builds and
+   tests once more but leaves the published files as they are.
 
 The Linux arm64 and macOS x64 executables are built the same way but no
 standard runner can start them, so test them by hand when you can.
